@@ -37,7 +37,7 @@ jobs:
         run: |
           go mod tidy
           go vet ./...
-          go test ./...
+          SHOTS_DIR="$PWD/shots" go test ./...
       - name: Build
         run: go build -ldflags "-s -w" -o keeweb .
       - name: DEB
@@ -48,6 +48,12 @@ jobs:
         run: |
           sudo apt-get install -y xvfb x11-utils imagemagick
           scripts/verify_appimage.sh keeweb-linux-x86_64.AppImage 20 "$RUNNER_TEMP/shot.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-screenshots
+          path: shots
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:
