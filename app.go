@@ -82,7 +82,7 @@ func (a *App) build() fyne.CanvasObject {
 	a.body = container.NewStack(a.openScreen.root, a.main, a.settings.root)
 	a.bg = canvas.NewRectangle(theme.Color(theme.ColorNameBackground))
 	a.refreshAll()
-	return container.NewStack(a.bg, container.NewBorder(nil, a.foot.root, nil, nil, a.body))
+	return container.NewStack(a.bg, container.New(footerLayout{}, a.body, a.foot.root))
 }
 
 // refreshAll redraws every view from the current state.
@@ -492,4 +492,20 @@ func setVisible(o fyne.CanvasObject, v bool) {
 	} else {
 		o.Hide()
 	}
+}
+
+// footerLayout puts the footer under the body with no gap, like the KeeWeb flex column.
+type footerLayout struct{}
+
+func (footerLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	b, f := objs[0].MinSize(), objs[1].MinSize()
+	return fyne.NewSize(max(b.Width, f.Width), b.Height+f.Height)
+}
+
+func (footerLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	fh := objs[1].MinSize().Height
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(fyne.NewSize(size.Width, size.Height-fh))
+	objs[1].Move(fyne.NewPos(0, size.Height-fh))
+	objs[1].Resize(fyne.NewSize(size.Width, fh))
 }

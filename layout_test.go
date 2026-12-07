@@ -36,8 +36,9 @@ func TestDesktopLayoutMatchesKeeWeb(t *testing.T) {
 	near(t, "details x", det.X, 482, 2)
 	near(t, "details width", det.W, 798, 2)
 	near(t, "footer top", foot.Y, 753, 2)
-	near(t, "footer height", foot.H, 47, 2)
-	near(t, "list item height", r["listItemHeight"].(float32), 48, 6)
+	near(t, "footer height", foot.H, 47, 1)
+	near(t, "body height", list.H, 753, 1)
+	near(t, "list item height", r["listItemHeight"].(float32), 48, 1.5)
 	near(t, "menu item height", r["menuItemHeight"].(float32), 33, 3)
 }
 

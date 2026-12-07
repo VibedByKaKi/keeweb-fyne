@@ -21,7 +21,7 @@ func newEntryRow() *entryRow {
 	r := &entryRow{icon: widget.NewIcon(entryIconRes(0, "")), title: newCLabel("title", theme.ColorNameForeground), descr: newCLabel("description", theme.ColorNamePlaceHolder)}
 	r.descr.SetSize(0.85)
 	r.box = container.NewBorder(nil, nil, container.New(layout.NewCustomPaddedLayout(0, 0, 4, 0), sized(20, 20, r.icon)),
-		nil, container.New(layout.NewCustomPaddedLayout(4, 4, 4, 4), container.New(layout.NewCustomPaddedVBoxLayout(0), r.title, r.descr)))
+		nil, container.New(layout.NewCustomPaddedLayout(6.3, 6.3, 4, 4), container.New(layout.NewCustomPaddedVBoxLayout(0), r.title, r.descr)))
 	r.ExtendBaseWidget(r)
 	return r
 }
