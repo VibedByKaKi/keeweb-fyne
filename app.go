@@ -418,33 +418,25 @@ func (l *paneLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	place := func(o fyne.CanvasObject, x, w float32) {
 		o.Move(fyne.NewPos(x, 0))
 		o.Resize(fyne.NewSize(w, size.Height))
-		o.Show()
-	}
-	if l.a.list != nil {
-		if size.Width <= mobileWidth {
-			l.a.list.menuBtn.Show()
-		} else {
-			l.a.list.menuBtn.Hide()
-			l.a.showMenu = false
-		}
 	}
 	if size.Width <= mobileWidth {
-		sep2.Hide()
-		det.Hide()
-		list.Hide()
-		menu.Hide()
-		sep1.Hide()
-		if l.a.showDetails && l.a.selected != nil {
+		details := l.a.showDetails && l.a.selected != nil
+		menuOn := l.a.showMenu && !details
+		setVisible(det, details)
+		setVisible(list, !details)
+		setVisible(menu, menuOn)
+		setVisible(sep1, menuOn)
+		setVisible(sep2, false)
+		switch {
+		case details:
 			place(det, 0, size.Width)
-			return
-		}
-		x := float32(0)
-		if l.a.showMenu {
+		case menuOn:
 			place(menu, 0, menuWidth)
 			place(sep1, menuWidth, 1)
-			x = menuWidth + 1
+			place(list, menuWidth+1, size.Width-menuWidth-1)
+		default:
+			place(list, 0, size.Width)
 		}
-		place(list, x, size.Width-x)
 		return
 	}
 	lw := float32(listWidth)
@@ -454,9 +446,43 @@ func (l *paneLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 			lw = 200
 		}
 	}
+	for _, o := range objs {
+		setVisible(o, true)
+	}
 	place(menu, 0, menuWidth)
 	place(sep1, menuWidth, 1)
 	place(list, menuWidth+1, lw)
 	place(sep2, menuWidth+1+lw, 1)
 	place(det, menuWidth+2+lw, size.Width-menuWidth-2-lw)
+}
+
+// mobileOnly keeps its child at zero size above 620px, so the hamburger exists only in the single pane layout.
+type mobileOnly struct{ a *App }
+
+func (l mobileOnly) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	if !l.a.isMobile() {
+		return fyne.NewSize(0, 0)
+	}
+	return objs[0].MinSize()
+}
+
+func (l mobileOnly) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	objs[0].Move(fyne.NewPos(0, 0))
+	if !l.a.isMobile() {
+		objs[0].Resize(fyne.NewSize(0, 0))
+		return
+	}
+	objs[0].Resize(size)
+}
+
+// setVisible changes the visibility only when it differs, because showing an object inside a layout pass starts another pass.
+func setVisible(o fyne.CanvasObject, v bool) {
+	if o.Visible() == v {
+		return
+	}
+	if v {
+		o.Show()
+	} else {
+		o.Hide()
+	}
 }

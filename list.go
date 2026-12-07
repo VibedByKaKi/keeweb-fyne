@@ -91,7 +91,7 @@ func newListView(a *App) *listView {
 
 	l.adv = container.NewVBox()
 	field := container.NewBorder(nil, nil, advBtn, nil, l.search)
-	top := container.NewBorder(nil, nil, l.menuBtn, container.NewHBox(l.newBtn, l.sortBtn), field)
+	top := container.NewBorder(nil, nil, container.New(mobileOnly{a: a}, l.menuBtn), container.NewHBox(l.newBtn, l.sortBtn), field)
 	l.header = container.NewVBox(container.New(layout.NewCustomPaddedLayout(9, 9, 9, 9), top), l.adv)
 
 	l.list = widget.NewList(
@@ -220,11 +220,6 @@ func (l *listView) refresh() {
 		l.newBtn.Hide()
 	} else {
 		l.newBtn.Show()
-	}
-	if a.isMobile() {
-		l.menuBtn.Show()
-	} else {
-		l.menuBtn.Hide()
 	}
 	if len(a.sortBy) > 0 && a.sortBy[0] == '-' {
 		l.sortBtn.SetIcon(iconSortDesc)
