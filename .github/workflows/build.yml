@@ -84,8 +84,8 @@ jobs:
         run: |
           go mod tidy
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          # arm64 for phones and amd64 for the emulator. -s drops the symbol table and the debug information.
-          GOFLAGS=-ldflags=-s fyne package -os android/arm64,android/amd64 -app-id dev.kaki.keeweb --name KeeWeb --icon icon.png --app-version "$VERSION" --app-build "${{ github.run_number }}"
+          # arm64 for phones and amd64 for the emulator. -w drops the DWARF debug information. Dropping the symbol table breaks the fyne CLI.
+          GOFLAGS=-ldflags=-w fyne package -os android/arm64,android/amd64 -app-id dev.kaki.keeweb --name KeeWeb --icon icon.png --app-version "$VERSION" --app-build "${{ github.run_number }}"
           ls -l *.apk
       - name: Sign with the release key
         env:
