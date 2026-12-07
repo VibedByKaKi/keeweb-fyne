@@ -560,41 +560,31 @@ func (o SearchOptions) match(e *Entry, query string) bool {
 		}
 		return containsAll(s, query)
 	}
-	if o.Title && cmp(e.Title) {
-		return true
+	var parts []string
+	if o.Title {
+		parts = append(parts, e.Title)
 	}
-	if o.User && cmp(e.User) {
-		return true
+	if o.User {
+		parts = append(parts, e.User)
 	}
-	if o.URL && cmp(e.URL) {
-		return true
+	if o.URL {
+		parts = append(parts, e.URL)
 	}
-	if o.Notes && cmp(e.Notes) {
-		return true
+	if o.Notes {
+		parts = append(parts, e.Notes)
 	}
-	if o.Pass && cmp(e.Password) {
-		return true
+	if o.Pass {
+		parts = append(parts, e.Password)
+	}
+	for _, f := range e.Custom {
+		if (f.Protected && o.Protect) || (!f.Protected && o.Other) {
+			parts = append(parts, f.Value)
+		}
 	}
 	if o.Other {
-		for _, f := range e.Custom {
-			if !f.Protected && cmp(f.Value) {
-				return true
-			}
-		}
-		for _, t := range e.Tags {
-			if cmp(t) {
-				return true
-			}
-		}
+		parts = append(parts, e.Tags...)
 	}
-	if o.Protect {
-		for _, f := range e.Custom {
-			if f.Protected && cmp(f.Value) {
-				return true
-			}
-		}
-	}
-	return false
+	return cmp(strings.Join(parts, "\n"))
 }
 
 func containsAll(s, query string) bool {
