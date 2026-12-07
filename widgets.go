@@ -322,3 +322,106 @@ func ellipsis(l *widget.Label) *widget.Label {
 	l.Truncation = fyne.TextTruncateEllipsis
 	return l
 }
+
+// clabel is a one line label without the padding of widget.Label. It draws the text in a theme color and
+// shortens it with an ellipsis when it does not fit.
+type clabel struct {
+	widget.BaseWidget
+	text       *canvas.Text
+	full       string
+	colorName  fyne.ThemeColorName
+	size       float32
+	HideCut    bool
+	Natural    bool
+	TrailAlign bool
+}
+
+func newCLabel(text string, colorName fyne.ThemeColorName) *clabel {
+	l := &clabel{text: canvas.NewText(text, color.Transparent), full: text, colorName: colorName}
+	l.ExtendBaseWidget(l)
+	return l
+}
+
+func (l *clabel) textSize() float32 {
+	if l.size > 0 {
+		return l.size
+	}
+	return theme.TextSize()
+}
+
+// SetSize scales the text relative to the theme text size.
+func (l *clabel) SetSize(factor float32) {
+	l.size = theme.TextSize() * factor
+	l.Refresh()
+}
+
+func (l *clabel) SetText(s string) {
+	if l.full == s {
+		return
+	}
+	l.full = s
+	l.Refresh()
+}
+
+func (l *clabel) SetStyle(s fyne.TextStyle) {
+	l.text.TextStyle = s
+	l.Refresh()
+}
+
+func (l *clabel) SetColorName(n fyne.ThemeColorName) {
+	l.colorName = n
+	l.Refresh()
+}
+
+func (l *clabel) CreateRenderer() fyne.WidgetRenderer { return &clabelRenderer{l: l} }
+
+type clabelRenderer struct{ l *clabel }
+
+func (r *clabelRenderer) MinSize() fyne.Size {
+	s := fyne.MeasureText("Hg", r.l.textSize(), r.l.text.TextStyle)
+	if r.l.Natural {
+		return fyne.NewSize(fyne.MeasureText(r.l.full, r.l.textSize(), r.l.text.TextStyle).Width, s.Height)
+	}
+	return fyne.NewSize(8, s.Height)
+}
+
+func (r *clabelRenderer) fit(width float32) string {
+	l := r.l
+	size, style := l.textSize(), l.text.TextStyle
+	if fyne.MeasureText(l.full, size, style).Width <= width {
+		return l.full
+	}
+	if l.HideCut {
+		return ""
+	}
+	runes := []rune(l.full)
+	for n := len(runes) - 1; n > 0; n-- {
+		cut := string(runes[:n]) + "…"
+		if fyne.MeasureText(cut, size, style).Width <= width {
+			return cut
+		}
+	}
+	return "…"
+}
+
+func (r *clabelRenderer) Layout(s fyne.Size) {
+	l := r.l
+	l.text.TextSize = l.textSize()
+	l.text.Text = r.fit(s.Width)
+	ts := fyne.MeasureText(l.text.Text, l.text.TextSize, l.text.TextStyle)
+	x := float32(0)
+	if l.TrailAlign {
+		x = s.Width - ts.Width
+	}
+	l.text.Move(fyne.NewPos(x, (s.Height-ts.Height)/2))
+	l.text.Resize(fyne.NewSize(ts.Width, ts.Height))
+}
+
+func (r *clabelRenderer) Refresh() {
+	r.l.text.Color = theme.Color(r.l.colorName)
+	r.Layout(r.l.Size())
+	r.l.text.Refresh()
+}
+
+func (r *clabelRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.l.text} }
+func (r *clabelRenderer) Destroy()                     {}

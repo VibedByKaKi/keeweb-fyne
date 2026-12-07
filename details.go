@@ -290,8 +290,8 @@ func (d *detailsView) iconMenu(e *Entry, anchor fyne.CanvasObject) {
 
 // label is the clickable field name, which copies the value like in KeeWeb.
 func (d *detailsView) label(text string, copyValue func() string) fyne.CanvasObject {
-	l := widget.NewLabelWithStyle(text, fyne.TextAlignTrailing, fyne.TextStyle{})
-	l.Importance = widget.LowImportance
+	l := newCLabel(text, theme.ColorNamePlaceHolder)
+	l.TrailAlign = true
 	r := newTapRow(l, func() {
 		if copyValue == nil {
 			return
@@ -304,20 +304,23 @@ func (d *detailsView) label(text string, copyValue func() string) fyne.CanvasObj
 }
 
 func (d *detailsView) readOnly(label, value string) fyne.CanvasObject {
-	v := widget.NewLabel(value)
-	v.Truncation = fyne.TextTruncateEllipsis
-	return container.New(fieldLayout{}, d.label(label, func() string { return value }), v)
+	v := newCLabel(value, theme.ColorNameForeground)
+	return container.New(fieldLayout{}, d.label(label, func() string { return value }), container.New(layout.NewCustomPaddedLayout(0, 0, 4, 0), v))
 }
 
 // valueBox builds the display/editor pair of an editable field.
 func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, shown func() string, set func(string), after func()) (fyne.CanvasObject, func()) {
-	display := widget.NewLabel(shown())
+	var displayObj fyne.CanvasObject
+	var setDisplay func(string)
 	if multiline {
-		display.Wrapping = fyne.TextWrapWord
+		lb := widget.NewLabel(shown())
+		lb.Wrapping = fyne.TextWrapWord
+		displayObj, setDisplay = lb, lb.SetText
 	} else {
-		display.Truncation = fyne.TextTruncateEllipsis
+		lb := newCLabel(shown(), theme.ColorNameForeground)
+		displayObj, setDisplay = lb, lb.SetText
 	}
-	row := newTapRow(display, nil)
+	row := newTapRow(displayObj, nil)
 	row.Pad = fyne.NewSize(2, 0)
 	var editor *blurEntry
 	if password {
@@ -345,7 +348,7 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 				after()
 			}
 		}
-		display.SetText(shown())
+		setDisplay(shown())
 		editor.Hide()
 		row.Show()
 	}
@@ -488,7 +491,7 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 }
 
 func (d *detailsView) addField(e *Entry) fyne.CanvasObject {
-	hint := muted("click to add a new field")
+	hint := newCLabel("click to add a new field", theme.ColorNamePlaceHolder)
 	row := newTapRow(hint, func() {
 		if e.Group.Trash {
 			return
@@ -504,8 +507,8 @@ func (d *detailsView) addField(e *Entry) fyne.CanvasObject {
 		})
 	})
 	row.Pad = fyne.NewSize(2, 0)
-	more := widget.NewLabelWithStyle("more…", fyne.TextAlignTrailing, fyne.TextStyle{})
-	more.Importance = widget.LowImportance
+	more := newCLabel("more…", theme.ColorNamePlaceHolder)
+	more.TrailAlign = true
 	return container.New(fieldLayout{}, newTapRowStatic(more), row)
 }
 
@@ -532,9 +535,9 @@ func (d *detailsView) historyRow(e *Entry) fyne.CanvasObject {
 	return container.New(fieldLayout{}, newTapRowStatic(mutedRight("History")), v)
 }
 
-func mutedRight(text string) *widget.Label {
-	l := widget.NewLabelWithStyle(text, fyne.TextAlignTrailing, fyne.TextStyle{})
-	l.Importance = widget.LowImportance
+func mutedRight(text string) *clabel {
+	l := newCLabel(text, theme.ColorNamePlaceHolder)
+	l.TrailAlign = true
 	return l
 }
 

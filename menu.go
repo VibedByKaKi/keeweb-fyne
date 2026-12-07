@@ -29,7 +29,7 @@ func newMenuView(a *App) *menuView {
 }
 
 func (m *menuView) item(icon fyne.Resource, title string, selected bool, indent float32, tap func()) *tapRow {
-	label := ellipsis(widget.NewLabel(title))
+	label := newCLabel(title, theme.ColorNameForeground)
 	var content fyne.CanvasObject = container.NewBorder(nil, nil, container.NewHBox(sized(indent, 1, canvas.NewRectangle(color.Transparent)), widget.NewIcon(icon)), nil, label)
 	r := newTapRow(content, tap)
 	r.Selected = selected

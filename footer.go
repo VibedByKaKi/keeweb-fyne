@@ -34,7 +34,7 @@ func (f *footerView) refresh() {
 	f.bg.FillColor = theme.Color(theme.ColorNameHeaderBackground)
 	f.bg.Refresh()
 
-	open := newTapRow(container.NewHBox(widget.NewIcon(theme.ContentAddIcon()), muted("Open / New")), func() {
+	open := newTapRow(container.New(&rowLayout{Gap: 6, Stretch: 1}, widget.NewIcon(theme.ContentAddIcon()), openLabel()), func() {
 		if a.hasVaults() && a.openScreen.root.Visible() {
 			a.updateScreens()
 			return
@@ -50,7 +50,9 @@ func (f *footerView) refresh() {
 		v := v
 		name := v.Name
 		icon := iconUnlock
-		items := []fyne.CanvasObject{widget.NewIcon(icon), widget.NewLabel(name)}
+		nameLabel := newCLabel(name, theme.ColorNameForeground)
+		nameLabel.Natural = true
+		items := []fyne.CanvasObject{widget.NewIcon(icon), nameLabel}
 		if v.Modified {
 			items = append(items, widget.NewIcon(iconDot))
 		}
@@ -100,4 +102,10 @@ func (a *App) confirmClose(v *Vault) {
 	}
 	d := newConfirm("Close without saving?", "Your changes will be lost.", "Close", func() { a.closeVault(v) }, a)
 	d.Show()
+}
+
+func openLabel() fyne.CanvasObject {
+	l := newCLabel("Open / New", theme.ColorNamePlaceHolder)
+	l.HideCut = true
+	return l
 }

@@ -12,16 +12,16 @@ import (
 type entryRow struct {
 	widget.BaseWidget
 	icon  *widget.Icon
-	title *widget.Label
-	descr *widget.Label
+	title *clabel
+	descr *clabel
 	box   *fyne.Container
 }
 
 func newEntryRow() *entryRow {
-	r := &entryRow{icon: widget.NewIcon(entryIconRes(0, "")), title: ellipsis(widget.NewLabel("title")), descr: ellipsis(widget.NewLabel("description"))}
-	r.descr.Importance = widget.LowImportance
+	r := &entryRow{icon: widget.NewIcon(entryIconRes(0, "")), title: newCLabel("title", theme.ColorNameForeground), descr: newCLabel("description", theme.ColorNamePlaceHolder)}
+	r.descr.SetSize(0.85)
 	r.box = container.NewBorder(nil, nil, container.New(layout.NewCustomPaddedLayout(0, 0, 4, 0), sized(20, 20, r.icon)),
-		nil, container.New(layout.NewCustomPaddedVBoxLayout(0), r.title, r.descr))
+		nil, container.New(layout.NewCustomPaddedLayout(4, 4, 4, 4), container.New(layout.NewCustomPaddedVBoxLayout(0), r.title, r.descr)))
 	r.ExtendBaseWidget(r)
 	return r
 }
@@ -35,13 +35,12 @@ func (r *entryRow) set(e *Entry) {
 		title = "(no title)"
 	}
 	r.title.SetText(title)
-	r.title.TextStyle = fyne.TextStyle{Strikethrough: e.Expired()}
+	r.title.SetStyle(fyne.TextStyle{Strikethrough: e.Expired()})
 	d := e.User
 	if d == "" {
 		d = " "
 	}
 	r.descr.SetText(d)
-	r.title.Refresh()
 }
 
 // listView is the middle column: the search header and the list of entries.
