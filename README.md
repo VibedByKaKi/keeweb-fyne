@@ -38,6 +38,10 @@ Left, KeeWeb at app.keeweb.info. Right, this app, drawn offscreen by the `TestSc
 
 The pane widths, row heights and the 620 px breakpoint come from the KeeWeb stylesheet. Colors, fonts and icon shapes come from Fyne, so they differ on purpose. The CI run publishes all screenshots in the `ui-screenshots` artifact, in dark and light, for desktop and phone sizes.
 
+### Layout check
+
+`layout_test.go` compares the pane rectangles with `getBoundingClientRect` values measured on app.keeweb.info, and CI fails when they drift. At 1280 by 800 with the demo open, both have the menu at x 0 and 180 wide, the list at x 181 and 300 wide, the details at x 482 and 798 wide, the footer at y 753 and 47 high, a 48 high list row and a 33 high menu row. At 412 by 915 both show one pane at a time with a 55 high footer. The web build exports the same numbers as `window.keewebLayout()`, and they were read in the T3 Code embedded browser at both sizes.
+
 ## Build
 
 CI builds every target. Do not build on the development machine.
