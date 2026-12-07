@@ -20,7 +20,7 @@ const (
 	menuItemHeight = 33
 	mobileWidth    = 620
 	fieldLabelW    = 98
-	asideWidth     = 290
+	asideWidth     = 310
 	headerHeight   = 57
 )
 

@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -50,6 +52,7 @@ type App struct {
 	main   *fyne.Container
 	body   *fyne.Container
 	toastP *widget.PopUp
+	bg     *canvas.Rectangle
 }
 
 func newApp(fa fyne.App, win fyne.Window) *App {
@@ -77,12 +80,16 @@ func (a *App) build() fyne.CanvasObject {
 
 	a.main = container.New(&paneLayout{a: a}, a.menu.root, widget.NewSeparator(), a.list.root, widget.NewSeparator(), a.det.root)
 	a.body = container.NewStack(a.openScreen.root, a.main, a.settings.root)
+	a.bg = canvas.NewRectangle(theme.Color(theme.ColorNameBackground))
 	a.refreshAll()
-	return container.NewBorder(nil, a.foot.root, nil, nil, a.body)
+	return container.NewStack(a.bg, container.NewBorder(nil, a.foot.root, nil, nil, a.body))
 }
 
 // refreshAll redraws every view from the current state.
 func (a *App) refreshAll() {
+	// Some platforms report the dark or light variant after the first frame and leave the window background behind.
+	a.bg.FillColor = theme.Color(theme.ColorNameBackground)
+	a.bg.Refresh()
 	a.foot.refresh()
 	a.menu.refresh()
 	a.list.refresh()
