@@ -1,0 +1,462 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"runtime"
+	"strings"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/widget"
+)
+
+type lastFile struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+// App holds the state shared by every view.
+type App struct {
+	fa  fyne.App
+	win fyne.Window
+
+	vaults []*Vault
+	last   []lastFile
+
+	filter   Filter
+	query    string
+	opts     SearchOptions
+	sortBy   string
+	selected *Entry
+
+	showMenu    bool
+	showDetails bool
+	panel       string
+
+	openScreen *openScreen
+	menu       *menuView
+	list       *listView
+	det        *detailsView
+	foot       *footerView
+	settings   *settingsView
+
+	main   *fyne.Container
+	body   *fyne.Container
+	toastP *widget.PopUp
+}
+
+func newApp(fa fyne.App, win fyne.Window) *App {
+	a := &App{fa: fa, win: win, opts: defaultSearch(), sortBy: "title"}
+	if s := fa.Preferences().String("lastFiles"); s != "" {
+		_ = json.Unmarshal([]byte(s), &a.last)
+	}
+	if s := fa.Preferences().String("sort"); s != "" {
+		a.sortBy = s
+	}
+	return a
+}
+
+func (a *App) isMobile() bool { return a.win.Canvas().Size().Width <= mobileWidth }
+
+func (a *App) hasVaults() bool { return len(a.vaults) > 0 }
+
+func (a *App) build() fyne.CanvasObject {
+	a.openScreen = newOpenScreen(a)
+	a.menu = newMenuView(a)
+	a.list = newListView(a)
+	a.det = newDetailsView(a)
+	a.foot = newFooterView(a)
+	a.settings = newSettingsView(a)
+
+	a.main = container.New(&paneLayout{a: a}, a.menu.root, widget.NewSeparator(), a.list.root, widget.NewSeparator(), a.det.root)
+	a.body = container.NewStack(a.openScreen.root, a.main, a.settings.root)
+	a.refreshAll()
+	return container.NewBorder(nil, a.foot.root, nil, nil, a.body)
+}
+
+// refreshAll redraws every view from the current state.
+func (a *App) refreshAll() {
+	a.foot.refresh()
+	a.menu.refresh()
+	a.list.refresh()
+	a.det.show(a.selected)
+	a.settings.refresh()
+	a.updateScreens()
+}
+
+func (a *App) updateScreens() {
+	switch {
+	case a.panel == "settings":
+		a.openScreen.root.Hide()
+		a.main.Hide()
+		a.settings.root.Show()
+	case !a.hasVaults():
+		a.openScreen.root.Show()
+		a.main.Hide()
+		a.settings.root.Hide()
+	default:
+		a.openScreen.root.Hide()
+		a.main.Show()
+		a.settings.root.Hide()
+	}
+	a.main.Refresh()
+	a.body.Refresh()
+}
+
+func (a *App) toast(msg string) {
+	if a.toastP != nil {
+		a.toastP.Hide()
+	}
+	l := widget.NewLabel(msg)
+	p := widget.NewPopUp(l, a.win.Canvas())
+	cs := a.win.Canvas().Size()
+	ms := p.MinSize()
+	p.Move(fyne.NewPos((cs.Width-ms.Width)/2, cs.Height-footerHeight-ms.Height-12))
+	p.Show()
+	a.toastP = p
+	time.AfterFunc(1500*time.Millisecond, func() {
+		fyne.Do(func() {
+			if a.toastP == p {
+				p.Hide()
+				a.toastP = nil
+			}
+		})
+	})
+}
+
+func (a *App) copyText(text, what string) {
+	if text == "" {
+		return
+	}
+	a.fa.Clipboard().SetContent(text)
+	a.toast(what + " copied")
+	// KeeWeb clears the clipboard after a minute.
+	if !a.fa.Preferences().BoolWithFallback("clearClipboard", true) {
+		return
+	}
+	time.AfterFunc(time.Minute, func() {
+		fyne.Do(func() {
+			if a.fa.Clipboard().Content() == text {
+				a.fa.Clipboard().SetContent("")
+			}
+		})
+	})
+}
+
+func (a *App) showError(title string, err error) {
+	dialog.ShowError(fmt.Errorf("%s: %w", title, err), a.win)
+}
+
+func (a *App) rememberFile(name, path string) {
+	if path == "" {
+		return
+	}
+	var out []lastFile
+	out = append(out, lastFile{Name: name, Path: path})
+	for _, f := range a.last {
+		if f.Path != path && len(out) < 5 {
+			out = append(out, f)
+		}
+	}
+	a.last = out
+	a.saveLast()
+}
+
+func (a *App) forgetFile(path string) {
+	var out []lastFile
+	for _, f := range a.last {
+		if f.Path != path {
+			out = append(out, f)
+		}
+	}
+	a.last = out
+	a.saveLast()
+}
+
+func (a *App) saveLast() {
+	b, _ := json.Marshal(a.last)
+	a.fa.Preferences().SetString("lastFiles", string(b))
+}
+
+// addVault shows a freshly opened or created vault.
+func (a *App) addVault(v *Vault) {
+	a.vaults = append(a.vaults, v)
+	a.panel = ""
+	a.query = ""
+	a.selected = nil
+	a.showDetails = false
+	a.filter = Filter{Kind: filterAll}
+	if v.Created && len(a.vaults) == 1 {
+		a.filter = Filter{Kind: filterGroup, Group: v.Root, Vault: v}
+	}
+	a.list.search.SetText("")
+	a.refreshAll()
+}
+
+func (a *App) closeVault(v *Vault) {
+	var rest []*Vault
+	for _, x := range a.vaults {
+		if x != v {
+			rest = append(rest, x)
+		}
+	}
+	a.vaults = rest
+	if a.selected != nil && a.selected.Vault == v {
+		a.selected = nil
+	}
+	if a.filter.Vault == v {
+		a.filter = Filter{Kind: filterAll}
+	}
+	a.refreshAll()
+}
+
+// lock closes every vault, asking about unsaved changes first.
+func (a *App) lock() {
+	if !a.hasVaults() {
+		return
+	}
+	var modified []*Vault
+	for _, v := range a.vaults {
+		if v.Modified && !v.Demo {
+			modified = append(modified, v)
+		}
+	}
+	closeAll := func() {
+		a.vaults = nil
+		a.selected = nil
+		a.filter = Filter{Kind: filterAll}
+		a.query = ""
+		a.showDetails = false
+		a.panel = ""
+		a.openScreen.reset()
+		a.refreshAll()
+	}
+	if len(modified) == 0 {
+		closeAll()
+		return
+	}
+	d := dialog.NewCustomConfirm("Close without saving?", "Close", "Cancel",
+		widget.NewLabel("Your changes will be lost."), func(ok bool) {
+			if ok {
+				closeAll()
+			}
+		}, a.win)
+	d.Show()
+}
+
+func canWritePath() bool {
+	return runtime.GOOS != "android" && runtime.GOOS != "js" && runtime.GOOS != "ios"
+}
+
+// save writes the vault to its file, or asks for a place when it has none.
+func (a *App) save(v *Vault, saveAs bool) {
+	data, err := v.Encode()
+	if err != nil {
+		a.showError("Error saving file", err)
+		return
+	}
+	if v.Path != "" && !saveAs && canWritePath() {
+		if err := os.WriteFile(v.Path, data, 0o600); err != nil {
+			a.showError("Error saving file", err)
+			return
+		}
+		v.Modified = false
+		a.foot.refresh()
+		a.toast("Saved " + v.Name)
+		return
+	}
+	name := strings.TrimSuffix(v.Name, ".kdbx") + ".kdbx"
+	d := dialog.NewFileSave(func(w fyne.URIWriteCloser, err error) {
+		if err != nil {
+			a.showError("Error saving file", err)
+			return
+		}
+		if w == nil {
+			return
+		}
+		defer w.Close()
+		if _, err := w.Write(data); err != nil {
+			a.showError("Error saving file", err)
+			return
+		}
+		if canWritePath() {
+			v.Path = w.URI().Path()
+			a.rememberFile(v.Name, v.Path)
+		}
+		v.Created = false
+		v.Modified = false
+		a.foot.refresh()
+		a.toast("Saved " + v.Name)
+	}, a.win)
+	d.SetFileName(name)
+	d.Show()
+}
+
+func readAll(r fyne.URIReadCloser) ([]byte, error) {
+	defer r.Close()
+	return io.ReadAll(r)
+}
+
+func errorText(err error) string {
+	if err == nil {
+		return ""
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return "File not found"
+	}
+	m := err.Error()
+	if strings.Contains(strings.ToLower(m), "hash") || strings.Contains(strings.ToLower(m), "credential") || strings.Contains(strings.ToLower(m), "hmac") {
+		return "Invalid password or key file"
+	}
+	return m
+}
+
+func (a *App) installShortcuts() {
+	c := a.win.Canvas()
+	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyS, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) {
+		if v := a.activeVault(); v != nil {
+			a.save(v, false)
+		}
+	})
+	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyF, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) {
+		if a.hasVaults() && a.panel == "" {
+			a.win.Canvas().Focus(a.list.search)
+		}
+	})
+	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyL, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) {
+		a.lock()
+	})
+	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyN, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) {
+		a.list.newEntry()
+	})
+	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyG, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) {
+		a.showGenerator()
+	})
+	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyComma, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) {
+		a.toggleSettings()
+	})
+}
+
+// activeVault is the vault of the selected entry, filter or the first one.
+func (a *App) activeVault() *Vault {
+	if a.selected != nil {
+		return a.selected.Vault
+	}
+	if a.filter.Vault != nil {
+		return a.filter.Vault
+	}
+	if len(a.vaults) > 0 {
+		return a.vaults[0]
+	}
+	return nil
+}
+
+func (a *App) toggleSettings() {
+	if a.panel == "settings" {
+		a.panel = ""
+	} else {
+		a.panel = "settings"
+	}
+	a.settings.refresh()
+	a.updateScreens()
+}
+
+// visibleEntries applies the menu filter, the search and the sort order.
+func (a *App) visibleEntries() []*Entry {
+	var out []*Entry
+	for _, v := range a.vaults {
+		for _, e := range v.AllEntries() {
+			if !a.filter.Matches(e) {
+				continue
+			}
+			if a.filter.Kind == filterGroup && a.filter.Vault != v {
+				continue
+			}
+			if a.query != "" && !a.opts.match(e, a.query) {
+				continue
+			}
+			out = append(out, e)
+		}
+	}
+	sortEntries(out, a.sortBy)
+	return out
+}
+
+func (a *App) selectEntry(e *Entry) {
+	a.selected = e
+	a.showDetails = e != nil
+	a.det.show(e)
+	a.list.highlight()
+	a.main.Refresh()
+}
+
+func (a *App) setFilter(f Filter) {
+	a.filter = f
+	a.showMenu = false
+	a.selected = nil
+	a.showDetails = false
+	a.menu.refresh()
+	a.list.refresh()
+	a.det.show(nil)
+	a.main.Refresh()
+}
+
+// paneLayout places the menu, list and details like the KeeWeb flex layout, and switches to single pane below 620px.
+type paneLayout struct{ a *App }
+
+func (l *paneLayout) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(240, 200) }
+
+func (l *paneLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	menu, sep1, list, sep2, det := objs[0], objs[1], objs[2], objs[3], objs[4]
+	place := func(o fyne.CanvasObject, x, w float32) {
+		o.Move(fyne.NewPos(x, 0))
+		o.Resize(fyne.NewSize(w, size.Height))
+		o.Show()
+	}
+	if l.a.list != nil {
+		if size.Width <= mobileWidth {
+			l.a.list.menuBtn.Show()
+		} else {
+			l.a.list.menuBtn.Hide()
+			l.a.showMenu = false
+		}
+	}
+	if size.Width <= mobileWidth {
+		sep2.Hide()
+		det.Hide()
+		list.Hide()
+		menu.Hide()
+		sep1.Hide()
+		if l.a.showDetails && l.a.selected != nil {
+			place(det, 0, size.Width)
+			return
+		}
+		x := float32(0)
+		if l.a.showMenu {
+			place(menu, 0, menuWidth)
+			place(sep1, menuWidth, 1)
+			x = menuWidth + 1
+		}
+		place(list, x, size.Width-x)
+		return
+	}
+	lw := float32(listWidth)
+	if size.Width-menuWidth-lw < 260 {
+		lw = size.Width - menuWidth - 260
+		if lw < 200 {
+			lw = 200
+		}
+	}
+	place(menu, 0, menuWidth)
+	place(sep1, menuWidth, 1)
+	place(list, menuWidth+1, lw)
+	place(sep2, menuWidth+1+lw, 1)
+	place(det, menuWidth+2+lw, size.Width-menuWidth-2-lw)
+}

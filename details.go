@@ -1,0 +1,624 @@
+package main
+
+import (
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+)
+
+const dateLayout = "Jan 2, 2006"
+const dateTimeLayout = "Jan 2, 2006, 3:04:05 PM"
+
+// detailsView is the right column for the selected entry.
+type detailsView struct {
+	a      *App
+	root   *fyne.Container
+	empty  fyne.CanvasObject
+	holder *fyne.Container
+	entry  *Entry
+
+	titleEdit *blurEntry
+	titleText *widget.RichText
+	titleTap  *tapRow
+}
+
+func newDetailsView(a *App) *detailsView {
+	d := &detailsView{a: a}
+	d.empty = container.NewCenter(widget.NewLabelWithStyle("Your passwords will be displayed here", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}))
+	d.holder = container.NewStack()
+	d.root = container.NewStack(d.empty, d.holder)
+	return d
+}
+
+// fieldLayout puts the label column and the value side by side, like the KeeWeb flex row.
+type fieldLayout struct{}
+
+func (fieldLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	lm, vm := objs[0].MinSize(), objs[1].MinSize()
+	h := lm.Height
+	if vm.Height > h {
+		h = vm.Height
+	}
+	return fyne.NewSize(fieldLabelW+vm.Width, h)
+}
+
+func (fieldLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(fyne.NewSize(fieldLabelW, objs[0].MinSize().Height))
+	objs[1].Move(fyne.NewPos(fieldLabelW, 0))
+	objs[1].Resize(fyne.NewSize(size.Width-fieldLabelW, size.Height))
+}
+
+// bodyLayout shows the fields and the read-only aside side by side, or stacked on narrow windows.
+type bodyLayout struct{}
+
+func (bodyLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(200, objs[0].MinSize().Height+objs[1].MinSize().Height)
+}
+
+func (bodyLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	fields, aside := objs[0], objs[1]
+	if size.Width >= 520+asideWidth {
+		fw := size.Width - asideWidth - 12
+		fields.Move(fyne.NewPos(0, 0))
+		fields.Resize(fyne.NewSize(fw, fields.MinSize().Height))
+		aside.Move(fyne.NewPos(fw+12, 0))
+		aside.Resize(fyne.NewSize(asideWidth, aside.MinSize().Height))
+		return
+	}
+	fh := fields.MinSize().Height
+	fields.Move(fyne.NewPos(0, 0))
+	fields.Resize(fyne.NewSize(size.Width, fh))
+	aside.Move(fyne.NewPos(0, fh))
+	aside.Resize(fyne.NewSize(size.Width, aside.MinSize().Height))
+}
+
+func (d *detailsView) show(e *Entry) {
+	d.entry = e
+	d.holder.Objects = nil
+	if e == nil {
+		d.holder.Hide()
+		d.empty.Show()
+		d.root.Refresh()
+		return
+	}
+	d.empty.Hide()
+	d.holder.Show()
+	d.holder.Objects = []fyne.CanvasObject{d.build(e)}
+	d.root.Refresh()
+}
+
+func (d *detailsView) touch(e *Entry) {
+	e.Updated = time.Now()
+	e.Vault.setModified()
+	d.a.foot.refresh()
+}
+
+func (d *detailsView) build(e *Entry) fyne.CanvasObject {
+	a := d.a
+
+	// Mobile only: the back link above the header.
+	back := newTapRow(container.NewHBox(widget.NewIcon(theme.NavigateBackIcon()), widget.NewLabel("back to list")), func() {
+		a.showDetails = false
+		a.main.Refresh()
+	})
+	back.MinHeight = 36
+	if !a.isMobile() {
+		back.Hide()
+	}
+
+	inTrash := e.Group.Trash
+	colorBtn := newIconButton(entryColorIcon(e.Color), nil)
+	colorBtn.Pad = 4
+	if !inTrash {
+		colorBtn.OnTap = func() { d.colorMenu(e, colorBtn) }
+	}
+
+	d.titleText = widget.NewRichText(&widget.TextSegment{Text: titleOf(e), Style: widget.RichTextStyle{SizeName: theme.SizeNameHeadingText, TextStyle: fyne.TextStyle{Bold: false}}})
+	d.titleText.Truncation = fyne.TextTruncateEllipsis
+	d.titleTap = newTapRow(d.titleText, func() { d.editTitle() })
+	d.titleTap.MinHeight = 42
+	d.titleTap.Pad = fyne.NewSize(6, 2)
+	d.titleEdit = newBlurEntry()
+	d.titleEdit.TextStyle = fyne.TextStyle{Bold: true}
+	d.titleEdit.Hide()
+	titleBox := container.NewStack(d.titleTap, d.titleEdit)
+	commit := func() {
+		if d.titleEdit.Hidden {
+			return
+		}
+		if t := d.titleEdit.Text; t != e.Title {
+			e.Title = t
+			d.touch(e)
+			a.list.refresh()
+		}
+		d.titleText.Segments = []widget.RichTextSegment{&widget.TextSegment{Text: titleOf(e), Style: widget.RichTextStyle{SizeName: theme.SizeNameHeadingText}}}
+		d.titleText.Refresh()
+		d.titleEdit.Hide()
+		d.titleTap.Show()
+	}
+	d.titleEdit.OnSubmitted = func(string) { commit() }
+	d.titleEdit.OnBlur = commit
+
+	iconBtn := newIconButton(entryIconRes(e.IconID, ""), nil)
+	iconBtn.OnTap = func() { d.iconMenu(e, iconBtn) }
+	iconBtn.W, iconBtn.H = 48, 42
+	header := container.New(&rowLayout{Gap: 0, Stretch: 1}, colorBtn, titleBox, iconBtn)
+
+	// Fields.
+	fields := container.NewVBox()
+	fields.Add(d.textField(e, "User", e.User, false, false, func(v string) { e.User = v }, "UserName"))
+	fields.Add(d.passwordField(e))
+	fields.Add(d.textField(e, "Website", e.URL, false, false, func(v string) { e.URL = v }, "URL"))
+	fields.Add(d.textField(e, "Notes", e.Notes, true, false, func(v string) { e.Notes = v }, "Notes"))
+	fields.Add(d.textField(e, "Tags", strings.Join(e.Tags, ", "), false, false, func(v string) { e.Tags = splitTags(v) }, "Tags"))
+	fields.Add(d.expiresField(e))
+	for i := range e.Custom {
+		i := i
+		fields.Add(d.customField(e, i))
+	}
+	fields.Add(d.addField(e))
+
+	aside := container.NewVBox(
+		d.readOnly("File", e.Vault.Name),
+		d.readOnly("Group", e.Group.Name),
+		d.readOnly("Created", fmtTime(e.Created)),
+		d.readOnly("Updated", fmtTime(e.Updated)),
+		d.historyRow(e),
+	)
+	body := container.NewVScroll(container.New(bodyLayout{}, fields, aside))
+
+	// Bottom row: delete and attachments.
+	var del *iconButton
+	if inTrash {
+		del = newIconButton(iconMinus, func() { d.deleteForever(e) })
+	} else {
+		del = newIconButton(theme.DeleteIcon(), func() { d.moveToTrash(e) })
+	}
+	del.W, del.H = 39, 42
+	att := container.NewHBox()
+	for i := range e.Attach {
+		i := i
+		att.Add(newTapRow(container.NewHBox(widget.NewIcon(theme.MailAttachmentIcon()), widget.NewLabel(e.Attach[i].Name)), func() { d.attachmentMenu(e, i) }))
+	}
+	addAtt := newIconButton(iconClip, func() { d.addAttachment(e) })
+	if len(e.Attach) == 0 {
+		att.Add(muted("drop attachments here"))
+	}
+	att.Add(addAtt)
+	buttons := container.NewBorder(nil, nil, del, nil, container.NewHBox(layout.NewSpacer(), att))
+
+	top := container.NewVBox(back, container.New(layout.NewCustomPaddedLayout(0, 9, 0, 0), header))
+	inner := container.NewBorder(top, buttons, nil, nil, body)
+	pad := float32(18)
+	if a.isMobile() {
+		pad = 12
+	}
+	return container.New(layout.NewCustomPaddedLayout(pad, pad, pad, pad), inner)
+}
+
+func titleOf(e *Entry) string {
+	if e.Title == "" {
+		return "(no title)"
+	}
+	return e.Title
+}
+
+func fmtTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Local().Format(dateTimeLayout)
+}
+
+func splitTags(s string) []string {
+	var out []string
+	for _, t := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' }) {
+		if t = strings.TrimSpace(t); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func entryColorIcon(color string) fyne.Resource {
+	if color == "" {
+		return iconFor("bookmark-o", "")
+	}
+	return iconFor("bookmark", color)
+}
+
+func (d *detailsView) editTitle() {
+	if d.entry == nil || d.titleEdit == nil || d.entry.Group.Trash {
+		return
+	}
+	d.titleEdit.SetText(d.entry.Title)
+	d.titleTap.Hide()
+	d.titleEdit.Show()
+	d.a.win.Canvas().Focus(d.titleEdit)
+}
+
+func (d *detailsView) colorMenu(e *Entry, anchor fyne.CanvasObject) {
+	var items []*fyne.MenuItem
+	for _, c := range colorNames {
+		c := c
+		it := fyne.NewMenuItemWithIcon(strings.ToUpper(c[:1])+c[1:], iconFor("bookmark", c), func() {
+			if e.Color == c {
+				e.Color = ""
+			} else {
+				e.Color = c
+			}
+			d.touch(e)
+			d.a.menu.refresh()
+			d.a.list.refresh()
+			d.show(e)
+		})
+		it.Checked = e.Color == c
+		items = append(items, it)
+	}
+	widget.ShowPopUpMenuAtRelativePosition(fyne.NewMenu("", items...), d.a.win.Canvas(), fyne.NewPos(0, anchor.Size().Height), anchor)
+}
+
+func (d *detailsView) iconMenu(e *Entry, anchor fyne.CanvasObject) {
+	if e.Group.Trash {
+		return
+	}
+	names := []struct {
+		label string
+		id    int
+	}{{"Key", 0}, {"Website", 1}, {"Warning", 2}, {"Server", 3}, {"Document", 23}, {"Mail", 19}, {"Computer", 18}, {"Terminal", 33}, {"User", 62}}
+	var items []*fyne.MenuItem
+	for _, n := range names {
+		n := n
+		items = append(items, fyne.NewMenuItemWithIcon(n.label, entryIconRes(n.id, ""), func() {
+			e.IconID = n.id
+			d.touch(e)
+			d.a.list.refresh()
+			d.show(e)
+		}))
+	}
+	widget.ShowPopUpMenuAtRelativePosition(fyne.NewMenu("", items...), d.a.win.Canvas(), fyne.NewPos(0, anchor.Size().Height), anchor)
+}
+
+// label is the clickable field name, which copies the value like in KeeWeb.
+func (d *detailsView) label(text string, copyValue func() string) fyne.CanvasObject {
+	l := widget.NewLabelWithStyle(text, fyne.TextAlignTrailing, fyne.TextStyle{})
+	l.Importance = widget.LowImportance
+	r := newTapRow(l, func() {
+		if copyValue == nil {
+			return
+		}
+		d.a.copyText(copyValue(), text)
+	})
+	r.NoHover = true
+	r.Pad = fyne.NewSize(4, 0)
+	return r
+}
+
+func (d *detailsView) readOnly(label, value string) fyne.CanvasObject {
+	v := widget.NewLabel(value)
+	v.Truncation = fyne.TextTruncateEllipsis
+	return container.New(fieldLayout{}, d.label(label, func() string { return value }), v)
+}
+
+// valueBox builds the display/editor pair of an editable field.
+func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, shown func() string, set func(string), after func()) (fyne.CanvasObject, func()) {
+	display := widget.NewLabel(shown())
+	if multiline {
+		display.Wrapping = fyne.TextWrapWord
+	} else {
+		display.Truncation = fyne.TextTruncateEllipsis
+	}
+	row := newTapRow(display, nil)
+	row.Pad = fyne.NewSize(2, 0)
+	var editor *blurEntry
+	if password {
+		editor = newBlurPassword()
+	} else {
+		editor = newBlurEntry()
+	}
+	if multiline {
+		editor.MultiLine = true
+		editor.Wrapping = fyne.TextWrapWord
+		editor.SetMinRowsVisible(3)
+	}
+	editor.Hide()
+	var cur = text
+	commit := func() {
+		if editor.Hidden {
+			return
+		}
+		if editor.Text != cur {
+			cur = editor.Text
+			set(cur)
+			d.touch(e)
+			d.a.list.refresh()
+			if after != nil {
+				after()
+			}
+		}
+		display.SetText(shown())
+		editor.Hide()
+		row.Show()
+	}
+	editor.OnSubmitted = func(string) {
+		if !multiline {
+			commit()
+		}
+	}
+	editor.OnBlur = commit
+	start := func() {
+		if e.Group.Trash {
+			return
+		}
+		editor.SetText(cur)
+		row.Hide()
+		editor.Show()
+		d.a.win.Canvas().Focus(editor)
+	}
+	row.OnTap = start
+	return container.NewStack(row, editor), start
+}
+
+func (d *detailsView) textField(e *Entry, label, value string, multiline, password bool, set func(string), key string) fyne.CanvasObject {
+	shown := func() string { return currentValue(e, key, value) }
+	box, _ := d.valueBox(e, value, multiline, password, shown, set, func() {
+		if key == "Tags" {
+			d.a.menu.refresh()
+		}
+	})
+	var right fyne.CanvasObject = box
+	if !d.a.isMobile() && (key == "UserName" || key == "URL") {
+		opt := newIconButton(theme.MenuDropDownIcon(), nil)
+		opt.Pad = 2
+		opt.OnTap = func() {
+			items := []*fyne.MenuItem{fyne.NewMenuItem("Copy", func() { d.a.copyText(currentValue(e, key, value), label) })}
+			if key == "URL" {
+				items = append(items, fyne.NewMenuItem("Open", func() {
+					if u, err := url.Parse(addScheme(currentValue(e, key, value))); err == nil {
+						_ = d.a.fa.OpenURL(u)
+					}
+				}))
+			}
+			widget.ShowPopUpMenuAtRelativePosition(fyne.NewMenu("", items...), d.a.win.Canvas(), fyne.NewPos(0, opt.Size().Height), opt)
+		}
+		right = container.NewBorder(nil, nil, nil, opt, box)
+	}
+	return container.New(fieldLayout{}, d.label(label, func() string { return currentValue(e, key, value) }), right)
+}
+
+func addScheme(u string) string {
+	if !strings.Contains(u, "://") {
+		return "https://" + u
+	}
+	return u
+}
+
+func currentValue(e *Entry, key, fallback string) string {
+	switch key {
+	case "UserName":
+		return e.User
+	case "Password":
+		return e.Password
+	case "URL":
+		return e.URL
+	case "Notes":
+		return e.Notes
+	case "Tags":
+		return strings.Join(e.Tags, ", ")
+	}
+	return fallback
+}
+
+func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
+	shown := func() string { return strings.Repeat("•", len([]rune(e.Password))) }
+	box, start := d.valueBox(e, e.Password, false, true, shown, func(v string) { e.Password = v }, nil)
+	gen := newIconButton(iconBolt, func() {
+		d.a.generatorFor(func(p string) {
+			e.Password = p
+			d.touch(e)
+			d.show(e)
+		})
+	})
+	gen.Pad = 2
+	_ = start
+	var right fyne.CanvasObject = container.NewBorder(nil, nil, nil, gen, box)
+	if !d.a.isMobile() {
+		opt := newIconButton(theme.MenuDropDownIcon(), nil)
+		opt.Pad = 2
+		opt.OnTap = func() {
+			items := []*fyne.MenuItem{fyne.NewMenuItem("Copy", func() { d.a.copyText(e.Password, "Password") })}
+			widget.ShowPopUpMenuAtRelativePosition(fyne.NewMenu("", items...), d.a.win.Canvas(), fyne.NewPos(0, opt.Size().Height), opt)
+		}
+		right = container.NewBorder(nil, nil, nil, opt, right)
+	}
+	return container.New(fieldLayout{}, d.label("Password", func() string { return e.Password }), right)
+}
+
+func (d *detailsView) expiresField(e *Entry) fyne.CanvasObject {
+	shown := func() string {
+		if !e.Expires {
+			return ""
+		}
+		s := e.Expiry.Local().Format(dateLayout)
+		if e.Expired() {
+			s += " (expired)"
+		}
+		return s
+	}
+	set := func(v string) {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			e.Expires = false
+			return
+		}
+		for _, layout := range []string{"2006-01-02", dateLayout, "1/2/2006"} {
+			if t, err := time.ParseInLocation(layout, v, time.Local); err == nil {
+				e.Expires, e.Expiry = true, t
+				return
+			}
+		}
+	}
+	initial := ""
+	if e.Expires {
+		initial = e.Expiry.Local().Format("2006-01-02")
+	}
+	box, _ := d.valueBox(e, initial, false, false, shown, set, func() { d.show(e) })
+	return container.New(fieldLayout{}, d.label("Expires", func() string { return shown() }), box)
+}
+
+func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
+	f := e.Custom[i]
+	shown := func() string {
+		if e.Custom[i].Protected {
+			return strings.Repeat("•", len([]rune(e.Custom[i].Value)))
+		}
+		return e.Custom[i].Value
+	}
+	box, _ := d.valueBox(e, f.Value, false, f.Protected, shown, func(v string) { e.Custom[i].Value = v }, nil)
+	return container.New(fieldLayout{}, d.label(f.Key, func() string { return e.Custom[i].Value }), box)
+}
+
+func (d *detailsView) addField(e *Entry) fyne.CanvasObject {
+	hint := muted("click to add a new field")
+	row := newTapRow(hint, func() {
+		if e.Group.Trash {
+			return
+		}
+		d.a.promptText("Add field", "Name", "", func(name string) {
+			name = strings.TrimSpace(name)
+			if name == "" || builtinKeys[name] {
+				return
+			}
+			e.Custom = append(e.Custom, Field{Key: name})
+			d.touch(e)
+			d.show(e)
+		})
+	})
+	row.Pad = fyne.NewSize(2, 0)
+	more := widget.NewLabelWithStyle("more…", fyne.TextAlignTrailing, fyne.TextStyle{})
+	more.Importance = widget.LowImportance
+	return container.New(fieldLayout{}, newTapRowStatic(more), row)
+}
+
+func newTapRowStatic(o fyne.CanvasObject) fyne.CanvasObject {
+	r := newTapRow(o, nil)
+	r.NoHover = true
+	r.Pad = fyne.NewSize(4, 0)
+	return r
+}
+
+func (d *detailsView) historyRow(e *Entry) fyne.CanvasObject {
+	text := fmt.Sprintf("%d records", e.History)
+	if e.History == 1 {
+		text = "1 record"
+	}
+	var v fyne.CanvasObject
+	if e.History > 0 {
+		link := widget.NewHyperlink(text, nil)
+		link.OnTapped = func() { d.showHistory(e) }
+		v = link
+	} else {
+		v = widget.NewLabel("0 records")
+	}
+	return container.New(fieldLayout{}, newTapRowStatic(mutedRight("History")), v)
+}
+
+func mutedRight(text string) *widget.Label {
+	l := widget.NewLabelWithStyle(text, fyne.TextAlignTrailing, fyne.TextStyle{})
+	l.Importance = widget.LowImportance
+	return l
+}
+
+func (d *detailsView) showHistory(e *Entry) {
+	box := container.NewVBox()
+	for i := len(e.raw.Histories) - 1; i >= 0; i-- {
+		for _, h := range e.raw.Histories[i].Entries {
+			h := h
+			when := fmtTime(timeOf(h.Times.LastModificationTime))
+			box.Add(widget.NewLabel(fmt.Sprintf("%s  %s", when, h.GetTitle())))
+		}
+	}
+	sc := container.NewVScroll(box)
+	sc.SetMinSize(fyne.NewSize(320, 240))
+	dialog.NewCustom("History", "Close", sc, d.a.win).Show()
+}
+
+func (d *detailsView) moveToTrash(e *Entry) {
+	a := d.a
+	e.Vault.Delete(e)
+	a.selected = nil
+	a.showDetails = false
+	a.refreshAll()
+}
+
+func (d *detailsView) deleteForever(e *Entry) {
+	a := d.a
+	dialog.NewConfirm("Delete permanently?", "You will not be able to restore it", func(ok bool) {
+		if !ok {
+			return
+		}
+		g := e.Group
+		for i, x := range g.Entries {
+			if x == e {
+				g.Entries = append(g.Entries[:i:i], g.Entries[i+1:]...)
+				break
+			}
+		}
+		e.Vault.setModified()
+		a.selected = nil
+		a.showDetails = false
+		a.refreshAll()
+	}, a.win).Show()
+}
+
+func (d *detailsView) addAttachment(e *Entry) {
+	if e.Group.Trash {
+		return
+	}
+	dialog.NewFileOpen(func(r fyne.URIReadCloser, err error) {
+		if err != nil || r == nil {
+			return
+		}
+		name := r.URI().Name()
+		data, err := readAll(r)
+		if err != nil {
+			d.a.showError("Error reading file", err)
+			return
+		}
+		e.Attach = append(e.Attach, Attachment{Name: name, Data: data})
+		d.touch(e)
+		d.show(e)
+	}, d.a.win).Show()
+}
+
+func (d *detailsView) attachmentMenu(e *Entry, i int) {
+	att := e.Attach[i]
+	items := []*fyne.MenuItem{
+		fyne.NewMenuItem("Download", func() {
+			s := dialog.NewFileSave(func(w fyne.URIWriteCloser, err error) {
+				if err != nil || w == nil {
+					return
+				}
+				defer w.Close()
+				_, _ = w.Write(att.Data)
+			}, d.a.win)
+			s.SetFileName(att.Name)
+			s.Show()
+		}),
+		fyne.NewMenuItem("Delete", func() {
+			e.Attach = append(e.Attach[:i:i], e.Attach[i+1:]...)
+			d.touch(e)
+			d.show(e)
+		}),
+	}
+	widget.ShowPopUpMenuAtPosition(fyne.NewMenu("", items...), d.a.win.Canvas(), fyne.NewPos(d.root.Position().X+40, d.root.Size().Height-60))
+}

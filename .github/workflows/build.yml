@@ -1,0 +1,193 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+# Run builds one at a time so the release publish always ends with the newest commit.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  VERSION: 1.0.${{ github.run_number }}
+
+jobs:
+  linux:
+    name: Linux (DEB and AppImage)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev \
+            squashfs-tools libx11-6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 \
+            libxkbcommon0 libxkbcommon-x11-0 libxcb1 libice6 libsm6 libwayland-client0 libwayland-cursor0 libwayland-egl1
+      - name: Vet and test
+        run: |
+          go mod tidy
+          go vet ./...
+          go test ./...
+      - name: Build
+        run: go build -ldflags "-s -w" -o keeweb .
+      - name: DEB
+        run: scripts/deb.sh keeweb icon.png "$VERSION" keeweb-linux-amd64.deb
+      - name: AppImage
+        run: python3 scripts/appimage.py keeweb --app keeweb --icon icon.png --title KeeWeb --out keeweb-linux-x86_64.AppImage
+      - name: Start the AppImage on a clean system
+        run: |
+          sudo apt-get install -y xvfb x11-utils imagemagick
+          scripts/verify_appimage.sh keeweb-linux-x86_64.AppImage 20 "$RUNNER_TEMP/shot.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot-linux
+          path: ${{ runner.temp }}/shot.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: |
+            keeweb-linux-amd64.deb
+            keeweb-linux-x86_64.AppImage
+
+  android:
+    name: Android (APK)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install the fyne CLI
+        run: go install fyne.io/tools/cmd/fyne@latest
+      - name: Build
+        run: |
+          go mod tidy
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          fyne package -os android -app-id dev.kaki.keeweb --name KeeWeb --icon icon.png --app-version "$VERSION" --app-build "${{ github.run_number }}"
+          ls -l *.apk
+      - name: Sign with the release key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          apk=$(ls *.apk | head -1)
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+            "$apksigner" sign --ks "$RUNNER_TEMP/release.keystore" --ks-key-alias "${KEY_ALIAS:-soulbrowser}" \
+              --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out keeweb.apk "$apk"
+            "$apksigner" verify --print-certs keeweb.apk | head -3
+          else
+            cp "$apk" keeweb.apk
+          fi
+          ls -l keeweb.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-android
+          path: keeweb.apk
+
+  macos:
+    name: macOS (universal DMG)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+      - name: Install the fyne CLI
+        run: go install fyne.io/tools/cmd/fyne@latest
+      - name: Build both architectures
+        run: |
+          go mod tidy
+          CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -ldflags "-s -w" -o keeweb-arm64 .
+          CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build -ldflags "-s -w" -o keeweb-amd64 .
+          lipo -create -output keeweb keeweb-arm64 keeweb-amd64
+          lipo -info keeweb
+      - name: Package
+        run: |
+          fyne package -os darwin --executable keeweb --name KeeWeb --icon icon.png --app-id dev.kaki.keeweb --app-version "$VERSION" --app-build "${{ github.run_number }}"
+          codesign --force --deep -s - KeeWeb.app
+          mkdir dmg
+          cp -R KeeWeb.app dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname KeeWeb -srcfolder dmg -ov -format UDZO keeweb-macos-universal.dmg
+          ls -l keeweb-macos-universal.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos
+          path: keeweb-macos-universal.dmg
+
+  web:
+    name: Web
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+      - name: Install the fyne CLI
+        run: go install fyne.io/tools/cmd/fyne@latest
+      - name: Build
+        run: |
+          go mod tidy
+          fyne package -os wasm --release --icon icon.png --app-id dev.kaki.keeweb --name KeeWeb
+          ls -l wasm
+          (cd wasm && zip -qr ../keeweb-web.zip .)
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-web
+          path: keeweb-web.zip
+
+  pages:
+    name: Deploy the web build
+    needs: web
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  release:
+    name: Publish the latest release
+    needs: [linux, android, macos, web]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -l dist
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest dist/* --clobber
+            gh release edit latest --title "$VERSION" --notes "Built from $GITHUB_SHA." --prerelease
+          else
+            gh release create latest dist/* --target "$GITHUB_SHA" --prerelease --title "$VERSION" --notes "Built from $GITHUB_SHA."
+          fi

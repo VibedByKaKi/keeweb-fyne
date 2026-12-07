@@ -1,0 +1,653 @@
+package main
+
+import (
+	"bytes"
+	_ "embed"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/tobischo/gokeepasslib/v3"
+	w "github.com/tobischo/gokeepasslib/v3/wrappers"
+)
+
+//go:embed demo.kdbx
+var demoKdbx []byte
+
+// Colors in the order KeeWeb lists them, with the background value it writes to the file.
+var colorNames = []string{"yellow", "green", "red", "orange", "blue", "violet"}
+
+var colorBg = map[string]string{
+	"yellow": "FFFF88", "green": "88FF88", "red": "FF8888",
+	"orange": "FFCC88", "blue": "8888FF", "violet": "FF88FF",
+}
+
+var colorFg = map[string]string{
+	"yellow": "FFFF00", "green": "00FF00", "red": "FF0000",
+	"orange": "FF8800", "blue": "0000FF", "violet": "FF00FF",
+}
+
+var builtinKeys = map[string]bool{
+	"Title": true, "UserName": true, "Password": true, "URL": true, "Notes": true,
+	"TOTP Seed": true, "TOTP Settings": true, "_etm_template_uuid": true,
+}
+
+// Field is a custom string field of an entry.
+type Field struct {
+	Key       string
+	Value     string
+	Protected bool
+}
+
+// Entry is one password record.
+type Entry struct {
+	raw      gokeepasslib.Entry
+	uuid     gokeepasslib.UUID
+	Vault    *Vault
+	Group    *Group
+	Title    string
+	User     string
+	Password string
+	URL      string
+	Notes    string
+	Tags     []string
+	Color    string
+	IconID   int
+	Created  time.Time
+	Updated  time.Time
+	Expires  bool
+	Expiry   time.Time
+	Custom   []Field
+	History  int
+	Attach   []Attachment
+	NewEntry bool
+}
+
+func (e *Entry) ID() string { return fmt.Sprintf("%x", e.uuid[:]) }
+
+func (e *Entry) Expired() bool { return e.Expires && !e.Expiry.After(time.Now()) }
+
+// Attachment is a file attached to an entry. Its bytes stay in memory.
+type Attachment struct {
+	Name string
+	Data []byte
+}
+
+// Group is a folder of entries.
+type Group struct {
+	raw      gokeepasslib.Group
+	uuid     gokeepasslib.UUID
+	Vault    *Vault
+	Parent   *Group
+	Name     string
+	IconID   int
+	Groups   []*Group
+	Entries  []*Entry
+	Trash    bool
+	Created  time.Time
+	Expanded bool
+}
+
+func (g *Group) ID() string { return fmt.Sprintf("%x", g.uuid[:]) }
+
+// Vault is one open database.
+type Vault struct {
+	Name     string
+	Path     string
+	Demo     bool
+	Created  bool
+	Modified bool
+	Active   bool
+	Password string
+	KeyFile  []byte
+	KeyName  string
+	Root     *Group
+	Trash    *Group
+	db       *gokeepasslib.Database
+}
+
+func credentials(password string, key []byte) (*gokeepasslib.DBCredentials, error) {
+	switch {
+	case len(key) > 0 && password != "":
+		return gokeepasslib.NewPasswordAndKeyDataCredentials(password, key)
+	case len(key) > 0:
+		return gokeepasslib.NewKeyDataCredentials(key)
+	default:
+		return gokeepasslib.NewPasswordCredentials(password), nil
+	}
+}
+
+// OpenVault decrypts a KDBX file.
+func OpenVault(name, path string, data []byte, password string, key []byte) (*Vault, error) {
+	creds, err := credentials(password, key)
+	if err != nil {
+		return nil, err
+	}
+	db := gokeepasslib.NewDatabase()
+	db.Credentials = creds
+	if err := gokeepasslib.NewDecoder(bytes.NewReader(data)).Decode(db); err != nil {
+		return nil, err
+	}
+	if err := db.UnlockProtectedEntries(); err != nil {
+		return nil, err
+	}
+	if db.Content == nil || db.Content.Root == nil || len(db.Content.Root.Groups) == 0 {
+		return nil, errors.New("the file has no groups")
+	}
+	v := &Vault{Name: name, Path: path, Active: true, Password: password, KeyFile: key, db: db}
+	v.readModel()
+	return v, nil
+}
+
+// OpenDemo opens the demo database that ships with KeeWeb.
+func OpenDemo() (*Vault, error) {
+	v, err := OpenVault("Demo", "", demoKdbx, "demo", nil)
+	if err != nil {
+		return nil, err
+	}
+	v.Demo = true
+	return v, nil
+}
+
+// NewVault creates an empty database with an empty master password, as KeeWeb does.
+func NewVault(name string) *Vault {
+	db := gokeepasslib.NewDatabase(gokeepasslib.WithDatabaseKDBXVersion4())
+	db.Credentials = gokeepasslib.NewPasswordCredentials("")
+	root := gokeepasslib.NewGroup()
+	root.Name = name
+	db.Content.Meta.DatabaseName = name
+	db.Content.Root = &gokeepasslib.RootData{Groups: []gokeepasslib.Group{root}}
+	v := &Vault{Name: name, Created: true, Modified: false, Active: true, db: db}
+	v.readModel()
+	return v
+}
+
+func timeOf(t *w.TimeWrapper) time.Time {
+	if t == nil {
+		return time.Time{}
+	}
+	return t.Time
+}
+
+func (v *Vault) readModel() {
+	rootRaw := v.db.Content.Root.Groups[0]
+	v.Root = v.readGroup(rootRaw, nil)
+	v.Root.Expanded = true
+	v.Trash = nil
+	if v.db.Content.Meta != nil && v.db.Content.Meta.RecycleBinEnabled.Bool && !v.db.Content.Meta.RecycleBinUUID.IsZero() {
+		v.Trash = v.findGroup(v.Root, v.db.Content.Meta.RecycleBinUUID)
+		if v.Trash != nil {
+			v.Trash.Trash = true
+			markTrash(v.Trash)
+		}
+	}
+}
+
+func markTrash(g *Group) {
+	g.Trash = true
+	for _, c := range g.Groups {
+		markTrash(c)
+	}
+}
+
+func (v *Vault) findGroup(g *Group, id gokeepasslib.UUID) *Group {
+	if g.uuid.Compare(id) {
+		return g
+	}
+	for _, c := range g.Groups {
+		if f := v.findGroup(c, id); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
+func (v *Vault) readGroup(raw gokeepasslib.Group, parent *Group) *Group {
+	g := &Group{raw: raw, uuid: raw.UUID, Vault: v, Parent: parent, Name: raw.Name, IconID: int(raw.IconID),
+		Created: timeOf(raw.Times.CreationTime), Expanded: raw.IsExpanded.Bool}
+	for i := range raw.Entries {
+		g.Entries = append(g.Entries, v.readEntry(raw.Entries[i], g))
+	}
+	for i := range raw.Groups {
+		g.Groups = append(g.Groups, v.readGroup(raw.Groups[i], g))
+	}
+	return g
+}
+
+func (v *Vault) readEntry(raw gokeepasslib.Entry, g *Group) *Entry {
+	e := &Entry{raw: raw, uuid: raw.UUID, Vault: v, Group: g, IconID: int(raw.IconID),
+		Title: raw.GetContent("Title"), User: raw.GetContent("UserName"), Password: raw.GetPassword(),
+		URL: raw.GetContent("URL"), Notes: raw.GetContent("Notes"),
+		Created: timeOf(raw.Times.CreationTime), Updated: timeOf(raw.Times.LastModificationTime),
+		Expires: raw.Times.Expires.Bool, Expiry: timeOf(raw.Times.ExpiryTime),
+		History: len(raw.Histories)}
+	for i := range raw.Binaries {
+		if bin := raw.Binaries[i].Find(v.db); bin != nil {
+			if data, err := bin.GetContentBytes(); err == nil {
+				e.Attach = append(e.Attach, Attachment{Name: raw.Binaries[i].Name, Data: data})
+			}
+		}
+	}
+	for _, t := range strings.FieldsFunc(raw.Tags, func(r rune) bool { return r == ',' || r == ';' }) {
+		if t = strings.TrimSpace(t); t != "" {
+			e.Tags = append(e.Tags, t)
+		}
+	}
+	e.Color = colorFromEntry(raw)
+	for _, kv := range raw.Values {
+		if !builtinKeys[kv.Key] {
+			e.Custom = append(e.Custom, Field{Key: kv.Key, Value: kv.Value.Content, Protected: kv.Value.Protected.Bool})
+		}
+	}
+	return e
+}
+
+func colorFromEntry(raw gokeepasslib.Entry) string {
+	bg := strings.ToUpper(strings.TrimPrefix(raw.BackgroundColor, "#"))
+	fg := strings.ToUpper(strings.TrimPrefix(raw.ForegroundColor, "#"))
+	for _, n := range colorNames {
+		if bg != "" && bg == colorBg[n] {
+			return n
+		}
+	}
+	for _, n := range colorNames {
+		if fg != "" && fg == colorFg[n] {
+			return n
+		}
+	}
+	return ""
+}
+
+// AllEntries returns every entry of the vault, trash included.
+func (v *Vault) AllEntries() []*Entry {
+	var out []*Entry
+	var walk func(g *Group)
+	walk = func(g *Group) {
+		out = append(out, g.Entries...)
+		for _, c := range g.Groups {
+			walk(c)
+		}
+	}
+	walk(v.Root)
+	return out
+}
+
+// Tags returns the sorted tags used by entries outside the trash.
+func (v *Vault) Tags() []string {
+	seen := map[string]bool{}
+	for _, e := range v.AllEntries() {
+		if e.Group.Trash {
+			continue
+		}
+		for _, t := range e.Tags {
+			seen[t] = true
+		}
+	}
+	var out []string
+	for t := range seen {
+		out = append(out, t)
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i]) < strings.ToLower(out[j]) })
+	return out
+}
+
+func (v *Vault) setModified() { v.Modified = true }
+
+// AddEntry creates an entry in g.
+func (v *Vault) AddEntry(g *Group, tag string) *Entry {
+	raw := gokeepasslib.NewEntry()
+	now := time.Now()
+	e := &Entry{raw: raw, uuid: raw.UUID, Vault: v, Group: g, Created: now, Updated: now, NewEntry: true}
+	if tag != "" {
+		e.Tags = []string{tag}
+	}
+	g.Entries = append(g.Entries, e)
+	v.setModified()
+	return e
+}
+
+// AddGroup creates a sub group of parent.
+func (v *Vault) AddGroup(parent *Group, name string) *Group {
+	raw := gokeepasslib.NewGroup()
+	raw.Name = name
+	g := &Group{raw: raw, uuid: raw.UUID, Vault: v, Parent: parent, Name: name, Created: time.Now(), Expanded: true, Trash: parent.Trash}
+	parent.Groups = append(parent.Groups, g)
+	v.setModified()
+	return g
+}
+
+func (v *Vault) ensureTrash() *Group {
+	if v.Trash != nil {
+		return v.Trash
+	}
+	g := v.AddGroup(v.Root, "Recycle Bin")
+	g.IconID = 43
+	g.Trash = true
+	v.Trash = g
+	if v.db.Content.Meta != nil {
+		v.db.Content.Meta.RecycleBinEnabled = w.NewBoolWrapper(true)
+		v.db.Content.Meta.RecycleBinUUID = g.uuid
+	}
+	return g
+}
+
+// Delete moves an entry to the trash, or removes it for good when it is already there.
+func (v *Vault) Delete(e *Entry) {
+	from := e.Group
+	remove := func() {
+		for i, x := range from.Entries {
+			if x == e {
+				from.Entries = append(from.Entries[:i:i], from.Entries[i+1:]...)
+				return
+			}
+		}
+	}
+	remove()
+	if !from.Trash {
+		t := v.ensureTrash()
+		e.Group = t
+		t.Entries = append(t.Entries, e)
+	}
+	v.setModified()
+}
+
+// EmptyTrash removes everything from the trash.
+func (v *Vault) EmptyTrash() {
+	if v.Trash == nil {
+		return
+	}
+	v.Trash.Entries = nil
+	v.Trash.Groups = nil
+	v.setModified()
+}
+
+func (e *Entry) setValue(raw *gokeepasslib.Entry, key, val string, protect bool) {
+	for i := range raw.Values {
+		if raw.Values[i].Key == key {
+			raw.Values[i].Value.Content = val
+			if protect {
+				raw.Values[i].Value.Protected = w.NewBoolWrapper(true)
+			}
+			return
+		}
+	}
+	v := gokeepasslib.V{Content: val}
+	if protect {
+		v.Protected = w.NewBoolWrapper(true)
+	}
+	raw.Values = append(raw.Values, gokeepasslib.ValueData{Key: key, Value: v})
+}
+
+func (e *Entry) build() gokeepasslib.Entry {
+	raw := e.raw.Clone()
+	raw.UUID = e.uuid
+	e.setValue(&raw, "Title", e.Title, false)
+	e.setValue(&raw, "UserName", e.User, false)
+	e.setValue(&raw, "Password", e.Password, true)
+	e.setValue(&raw, "URL", e.URL, false)
+	e.setValue(&raw, "Notes", e.Notes, false)
+	keep := raw.Values[:0:0]
+	for _, kv := range raw.Values {
+		if builtinKeys[kv.Key] {
+			keep = append(keep, kv)
+		}
+	}
+	for _, f := range e.Custom {
+		v := gokeepasslib.V{Content: f.Value}
+		if f.Protected {
+			v.Protected = w.NewBoolWrapper(true)
+		}
+		keep = append(keep, gokeepasslib.ValueData{Key: f.Key, Value: v})
+	}
+	raw.Values = keep
+	raw.Binaries = nil
+	for _, att := range e.Attach {
+		bin := e.Vault.db.AddBinary(att.Data)
+		raw.Binaries = append(raw.Binaries, bin.CreateReference(att.Name))
+	}
+	raw.Tags = strings.Join(e.Tags, ";")
+	raw.IconID = int64(e.IconID)
+	raw.ForegroundColor, raw.BackgroundColor = "", ""
+	if e.Color != "" {
+		raw.BackgroundColor = "#" + colorBg[e.Color]
+	}
+	now := w.Now()
+	raw.Times.LastModificationTime = &now
+	raw.Times.Expires = w.NewBoolWrapper(e.Expires)
+	if e.Expires {
+		t := w.Now()
+		t.Time = e.Expiry
+		raw.Times.ExpiryTime = &t
+	}
+	return raw
+}
+
+func (g *Group) build() gokeepasslib.Group {
+	out := gokeepasslib.NewGroup()
+	out.UUID = g.uuid
+	out.Name = g.Name
+	out.Notes = g.raw.Notes
+	out.IconID = int64(g.IconID)
+	out.CustomIconUUID = g.raw.CustomIconUUID
+	out.Times = g.raw.Times
+	out.IsExpanded = w.NewBoolWrapper(g.Expanded)
+	out.DefaultAutoTypeSequence = g.raw.DefaultAutoTypeSequence
+	out.EnableAutoType = g.raw.EnableAutoType
+	out.EnableSearching = g.raw.EnableSearching
+	out.LastTopVisibleEntry = g.raw.LastTopVisibleEntry
+	out.CustomData = g.raw.CustomData
+	for _, e := range g.Entries {
+		out.Entries = append(out.Entries, e.build())
+	}
+	for _, c := range g.Groups {
+		out.Groups = append(out.Groups, c.build())
+	}
+	return out
+}
+
+// Encode serializes the vault to KDBX bytes.
+func (v *Vault) Encode() ([]byte, error) {
+	creds, err := credentials(v.Password, v.KeyFile)
+	if err != nil {
+		return nil, err
+	}
+	v.db.Credentials = creds
+	original := v.db.Content.Root
+	v.db.Content.Root = &gokeepasslib.RootData{
+		Groups:         []gokeepasslib.Group{v.Root.build()},
+		DeletedObjects: original.DeletedObjects,
+	}
+	if v.db.Content.Meta != nil {
+		v.db.Content.Meta.DatabaseName = v.Root.Name
+	}
+	defer func() { v.db.Content.Root = original }()
+	if err := v.db.LockProtectedEntries(); err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	if err := gokeepasslib.NewEncoder(&buf).Encode(v.db); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// Menu filters.
+const (
+	filterAll = iota
+	filterColor
+	filterTag
+	filterGroup
+	filterTrash
+)
+
+// Filter selects what the list shows.
+type Filter struct {
+	Kind  int
+	Color string // "*" for any color
+	Tag   string
+	Group *Group
+	Vault *Vault
+}
+
+// Matches reports whether an entry passes the menu filter.
+func (f Filter) Matches(e *Entry) bool {
+	switch f.Kind {
+	case filterAll:
+		return !e.Group.Trash
+	case filterColor:
+		if e.Group.Trash {
+			return false
+		}
+		return (f.Color == "*" && e.Color != "") || e.Color == f.Color
+	case filterTag:
+		if e.Group.Trash {
+			return false
+		}
+		for _, t := range e.Tags {
+			if strings.EqualFold(t, f.Tag) {
+				return true
+			}
+		}
+		return false
+	case filterGroup:
+		for g := e.Group; g != nil; g = g.Parent {
+			if g == f.Group {
+				return true
+			}
+		}
+		return false
+	case filterTrash:
+		return e.Group.Trash
+	}
+	return false
+}
+
+// SearchOptions mirror the advanced search checkboxes of KeeWeb.
+type SearchOptions struct {
+	Advanced                                bool
+	Title, User, URL, Notes, Other, Protect bool
+	Pass, History, Case, Regex, Exact       bool
+}
+
+func defaultSearch() SearchOptions {
+	return SearchOptions{Title: true, User: true, URL: true, Notes: true, Other: true}
+}
+
+func (o SearchOptions) match(e *Entry, query string) bool {
+	if query == "" {
+		return true
+	}
+	cmp := func(s string) bool {
+		if o.Regex {
+			pattern := query
+			if !o.Case {
+				pattern = "(?i)" + pattern
+			}
+			re, err := compileRegex(pattern)
+			return err == nil && re.MatchString(s)
+		}
+		if !o.Case {
+			s, query := strings.ToLower(s), strings.ToLower(query)
+			if o.Exact {
+				return strings.Contains(s, query)
+			}
+			return containsAll(s, query)
+		}
+		if o.Exact {
+			return strings.Contains(s, query)
+		}
+		return containsAll(s, query)
+	}
+	if o.Title && cmp(e.Title) {
+		return true
+	}
+	if o.User && cmp(e.User) {
+		return true
+	}
+	if o.URL && cmp(e.URL) {
+		return true
+	}
+	if o.Notes && cmp(e.Notes) {
+		return true
+	}
+	if o.Pass && cmp(e.Password) {
+		return true
+	}
+	if o.Other {
+		for _, f := range e.Custom {
+			if !f.Protected && cmp(f.Value) {
+				return true
+			}
+		}
+		for _, t := range e.Tags {
+			if cmp(t) {
+				return true
+			}
+		}
+	}
+	if o.Protect {
+		for _, f := range e.Custom {
+			if f.Protected && cmp(f.Value) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func containsAll(s, query string) bool {
+	for _, word := range strings.Fields(query) {
+		if !strings.Contains(s, word) {
+			return false
+		}
+	}
+	return true
+}
+
+// Sort orders in the same wording as the KeeWeb sort menu.
+type SortOption struct {
+	Value string
+	Label string
+}
+
+var sortOptions = []SortOption{
+	{"title", "Title ↓"}, {"-title", "Title ↑"},
+	{"website", "Website ↓"}, {"-website", "Website ↑"},
+	{"user", "User ↓"}, {"-user", "User ↑"},
+	{"created", "Created ↓"}, {"-created", "Created ↑"},
+	{"updated", "Updated ↓"}, {"-updated", "Updated ↑"},
+	{"-attachments", "Attachments"}, {"-rank", "Auto"},
+}
+
+func sortEntries(list []*Entry, by string) {
+	desc := strings.HasPrefix(by, "-")
+	key := strings.TrimPrefix(by, "-")
+	less := func(a, b *Entry) bool {
+		switch key {
+		case "title":
+			return strings.ToLower(a.Title) < strings.ToLower(b.Title)
+		case "website":
+			return strings.ToLower(a.URL) < strings.ToLower(b.URL)
+		case "user":
+			return strings.ToLower(a.User) < strings.ToLower(b.User)
+		case "created":
+			return a.Created.Before(b.Created)
+		case "updated":
+			return a.Updated.Before(b.Updated)
+		case "attachments":
+			return len(a.Attach) < len(b.Attach)
+		}
+		return strings.ToLower(a.Title) < strings.ToLower(b.Title)
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		if key == "rank" {
+			return strings.ToLower(list[i].Title) < strings.ToLower(list[j].Title)
+		}
+		if desc {
+			return less(list[j], list[i])
+		}
+		return less(list[i], list[j])
+	})
+}

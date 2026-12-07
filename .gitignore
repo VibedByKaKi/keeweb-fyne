@@ -1,0 +1,9 @@
+/keeweb
+/keeweb-*
+*.apk
+*.AppImage
+*.deb
+*.dmg
+/wasm/
+/KeeWeb.app
+/dmg/

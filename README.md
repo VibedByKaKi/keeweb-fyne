@@ -1,0 +1,48 @@
+# VibedByKaKi/keeweb-fyne
+
+A clone of [KeeWeb](https://github.com/keeweb/keeweb) written in Go with [Fyne](https://github.com/fyne-io/fyne). It opens and saves KeePass (kdbx 3 and 4) databases and has the KeeWeb layout: the menu, the entry list, the entry details and the footer. Below 620 px it switches to one pane at a time, like KeeWeb on a phone. The styling is the default Fyne theme.
+
+## Download
+
+The latest build from `main` is on the [`latest` prerelease](https://github.com/VibedByKaKi/keeweb-fyne/releases/tag/latest).
+
+| Platform | Download |
+| --- | --- |
+| Linux, AppImage | [keeweb-linux-x86_64.AppImage](https://github.com/VibedByKaKi/keeweb-fyne/releases/download/latest/keeweb-linux-x86_64.AppImage) |
+| Linux, DEB | [keeweb-linux-amd64.deb](https://github.com/VibedByKaKi/keeweb-fyne/releases/download/latest/keeweb-linux-amd64.deb) |
+| Android | [keeweb.apk](https://github.com/VibedByKaKi/keeweb-fyne/releases/download/latest/keeweb.apk) |
+| macOS, universal | [keeweb-macos-universal.dmg](https://github.com/VibedByKaKi/keeweb-fyne/releases/download/latest/keeweb-macos-universal.dmg) |
+| Web | [vibedbykaki.github.io/keeweb-fyne](https://vibedbykaki.github.io/keeweb-fyne/) |
+
+The AppImage needs glibc 2.39 or newer and FUSE. Run `chmod +x` on it after downloading. The macOS app is ad-hoc signed and not notarized, so Gatekeeper warns on first launch. The APK is signed with the Soul2 Browser release key and has the package ID `dev.kaki.keeweb`.
+
+## What it does
+
+- **Open screen.** Open, New, Demo and More icons, a password field, a key file picker and the last opened files.
+- **Menu.** All Items, Colors, Tags, the group tree and Trash, with the group actions behind the cog.
+- **List.** Search with the advanced options, add an entry, sort, and the expired state.
+- **Details.** Click a field name to copy it and a value to edit it. Password generator, custom fields, tags, expiry date, color, icon, attachments, history and delete.
+- **Footer.** Open files with a modified mark, Open / New, help, settings, generator and lock.
+- **Files.** Reads and writes kdbx, keeps history and unknown data of the entries, and saves with `Ctrl+S`.
+
+Not implemented: cloud storage, plugins, auto-type, YubiKey, TOTP and the other themes. Styling uses the Fyne theme.
+
+## Build
+
+CI builds every target. Do not build on the development machine.
+
+    go test ./...
+    go build .
+
+The CI jobs in `.github/workflows/build.yml` run `go vet`, `go test`, then build:
+
+- **Linux.** `go build`, then `scripts/deb.sh` for the DEB and `scripts/appimage.py` for a self-contained AppImage. CI starts the AppImage in a container that has only the graphics drivers.
+- **Android.** `fyne package -os android` for all ABIs, then `apksigner` with the release key from the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD` and `KEY_ALIAS`.
+- **macOS.** `go build` for arm64 and amd64, `lipo` into one binary, `fyne package -os darwin` and `hdiutil` for the DMG.
+- **Web.** `fyne package -os wasm`, deployed to GitHub Pages.
+
+On `main`, the `latest` release is replaced with the new files.
+
+## License
+
+MIT. See `LICENSE`.

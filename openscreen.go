@@ -1,0 +1,365 @@
+package main
+
+import (
+	"image/color"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/storage"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+)
+
+type pendingFile struct {
+	name string
+	path string
+	data []byte
+}
+
+// openScreen is the first screen: the Open, New, Demo and More icons and the password field.
+type openScreen struct {
+	a    *App
+	root *fyne.Container
+
+	file    *pendingFile
+	keyName string
+	keyData []byte
+
+	icons   *fyne.Container
+	lower   *fyne.Container
+	fake    *tapRow
+	pass    *blurEntry
+	enter   *iconButton
+	message *widget.Label
+	keyRow  *tapRow
+	keyText *widget.Label
+	lastBox *fyne.Container
+	busy    bool
+}
+
+// openLayout stacks its children in a column, centered, a little above the middle like KeeWeb.
+type openLayout struct{}
+
+func (openLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	var w, h float32
+	for _, o := range objs {
+		if !o.Visible() {
+			continue
+		}
+		ms := o.MinSize()
+		if ms.Width > w {
+			w = ms.Width
+		}
+		h += ms.Height
+	}
+	return fyne.NewSize(w, h)
+}
+
+func (openLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	var total float32
+	for _, o := range objs {
+		if o.Visible() {
+			total += o.MinSize().Height
+		}
+	}
+	y := (size.Height - total) * 0.38
+	if y < 8 {
+		y = 8
+	}
+	for _, o := range objs {
+		if !o.Visible() {
+			continue
+		}
+		ms := o.MinSize()
+		wd := ms.Width
+		if wd > size.Width-24 {
+			wd = size.Width - 24
+		}
+		o.Resize(fyne.NewSize(wd, ms.Height))
+		o.Move(fyne.NewPos((size.Width-wd)/2, y))
+		y += ms.Height
+	}
+}
+
+func newOpenScreen(a *App) *openScreen {
+	s := &openScreen{a: a}
+
+	tile := func(res fyne.Resource, label string, tap func()) fyne.CanvasObject {
+		icon := widget.NewIcon(res)
+		cap := widget.NewLabelWithStyle(label, fyne.TextAlignCenter, fyne.TextStyle{})
+		cap.Importance = widget.LowImportance
+		content := container.NewVBox(sized(42, 42, icon), cap)
+		r := newTapRow(content, tap)
+		r.NoHover = false
+		r.Pad = fyne.NewSize(12, 4)
+		return r
+	}
+	s.icons = container.New(&rowLayout{Gap: 0, Stretch: -1},
+		tile(iconLock, "Open", s.pickFile),
+		tile(theme.ContentAddIcon(), "New", s.createNew),
+		tile(iconMagic, "Demo", s.openDemo),
+		tile(theme.MoreHorizontalIcon(), "More", s.toggleMore),
+	)
+	s.lower = container.New(&rowLayout{Gap: 0, Stretch: -1},
+		tile(iconBolt, "Generate", func() { a.showGenerator() }),
+		tile(theme.SettingsIcon(), "Settings", func() { a.toggleSettings() }),
+	)
+	s.lower.Hide()
+
+	s.fake = newTapRow(muted("Click to open a file"), s.pickFile)
+	s.fake.Pad = fyne.NewSize(12, 8)
+	s.fake.MinHeight = 50
+	border := canvas.NewRectangle(color.Transparent)
+	border.StrokeColor = theme.Color(theme.ColorNameInputBorder)
+	border.StrokeWidth = 1
+	border.CornerRadius = theme.InputRadiusSize()
+	fakeBox := container.NewStack(border, s.fake)
+
+	s.pass = newBlurPassword()
+	s.pass.OnSubmitted = func(string) { s.openSelected() }
+	s.pass.Hide()
+	s.enter = newIconButton(iconEnter, s.activate)
+	s.enter.W, s.enter.H = 50, 50
+
+	inputStack := container.NewStack(fakeBox, s.pass)
+	field := container.NewBorder(nil, nil, nil, s.enter, inputStack)
+	s.message = widget.NewLabel("")
+	s.message.Importance = widget.DangerImportance
+	s.message.Alignment = fyne.TextAlignCenter
+	s.message.Hide()
+
+	s.keyText = widget.NewLabel("key file")
+	s.keyRow = newTapRow(container.NewHBox(widget.NewIcon(iconKey), s.keyText), s.pickKeyFile)
+	s.keyRow.Hide()
+
+	s.lastBox = container.NewVBox()
+
+	passArea := container.NewVBox(sized(486, 0, field), s.message, container.NewCenter(s.keyRow), s.lastBox)
+	s.root = container.New(openLayout{}, s.icons, s.lower, passArea)
+	s.refreshLast()
+
+	a.win.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) {
+		if len(uris) == 0 || a.panel != "" {
+			return
+		}
+		u := uris[0]
+		if lower := strings.ToLower(u.Name()); strings.HasSuffix(lower, ".kdbx") || strings.HasSuffix(lower, ".kdb") {
+			if a.hasVaults() {
+				a.openFromAnywhere()
+			}
+			s.setFile(&pendingFile{name: u.Name(), path: u.Path()})
+			return
+		}
+		if data, err := os.ReadFile(u.Path()); err == nil {
+			s.keyName, s.keyData = u.Name(), data
+			s.keyText.SetText(u.Name())
+		}
+	})
+	return s
+}
+
+// openFromAnywhere shows the open screen on top of the open vaults, the way "Open / New" does in KeeWeb.
+func (a *App) openFromAnywhere() {
+	a.panel = ""
+	a.openScreen.root.Show()
+	a.main.Hide()
+	a.settings.root.Hide()
+	a.openScreen.refreshLast()
+	a.body.Refresh()
+}
+
+func (s *openScreen) reset() {
+	s.file = nil
+	s.keyData, s.keyName = nil, ""
+	s.keyText.SetText("key file")
+	s.pass.SetText("")
+	s.pass.Hide()
+	s.fake.Show()
+	s.keyRow.Hide()
+	s.message.Hide()
+	s.refreshLast()
+}
+
+func (s *openScreen) refreshLast() {
+	s.lastBox.Objects = nil
+	for _, f := range s.a.last {
+		f := f
+		name := widget.NewLabel(f.Name)
+		del := newIconButton(theme.CancelIcon(), func() {
+			s.a.forgetFile(f.Path)
+			s.refreshLast()
+		})
+		row := newTapRow(container.NewBorder(nil, nil, widget.NewIcon(iconLock), del, name), func() {
+			s.setFile(&pendingFile{name: f.Name, path: f.Path})
+		})
+		row.Pad = fyne.NewSize(8, 2)
+		s.lastBox.Add(row)
+	}
+	s.lastBox.Refresh()
+	s.root.Refresh()
+}
+
+func (s *openScreen) toggleMore() {
+	if s.lower.Visible() {
+		s.lower.Hide()
+	} else {
+		s.lower.Show()
+	}
+	s.root.Refresh()
+}
+
+func (s *openScreen) activate() {
+	if s.file == nil {
+		s.pickFile()
+		return
+	}
+	s.openSelected()
+}
+
+func (s *openScreen) pickFile() {
+	d := dialog.NewFileOpen(func(r fyne.URIReadCloser, err error) {
+		if err != nil {
+			s.a.showError("Error opening file", err)
+			return
+		}
+		if r == nil {
+			return
+		}
+		pf := &pendingFile{name: r.URI().Name(), path: r.URI().Path()}
+		data, err := readAll(r)
+		if err != nil {
+			s.a.showError("Error opening file", err)
+			return
+		}
+		pf.data = data
+		s.setFile(pf)
+	}, s.a.win)
+	d.SetFilter(storage.NewExtensionFileFilter([]string{".kdbx", ".kdb"}))
+	d.Show()
+}
+
+func (s *openScreen) pickKeyFile() {
+	d := dialog.NewFileOpen(func(r fyne.URIReadCloser, err error) {
+		if err != nil || r == nil {
+			return
+		}
+		name := r.URI().Name()
+		data, err := readAll(r)
+		if err != nil {
+			s.a.showError("Error reading key file", err)
+			return
+		}
+		s.keyName, s.keyData = name, data
+		s.keyText.SetText(name)
+		s.keyRow.Refresh()
+	}, s.a.win)
+	d.Show()
+}
+
+func (s *openScreen) setFile(f *pendingFile) {
+	s.file = f
+	s.message.Hide()
+	s.fake.Hide()
+	s.pass.Show()
+	s.pass.SetText("")
+	s.pass.SetPlaceHolder("Password for " + strings.TrimSuffix(f.name, filepath.Ext(f.name)))
+	s.keyRow.Show()
+	s.root.Refresh()
+	s.a.win.Canvas().Focus(s.pass)
+}
+
+func (s *openScreen) fail(msg string) {
+	s.busy = false
+	s.enter.SetIcon(iconEnter)
+	s.pass.Enable()
+	s.message.SetText(msg)
+	s.message.Show()
+	s.root.Refresh()
+}
+
+func (s *openScreen) openSelected() {
+	if s.file == nil || s.busy {
+		return
+	}
+	f := s.file
+	password := s.pass.Text
+	key := s.keyData
+	s.busy = true
+	s.pass.Disable()
+	s.enter.SetIcon(iconSpinner)
+	s.message.Hide()
+	go func() {
+		data := f.data
+		var err error
+		if data == nil {
+			data, err = os.ReadFile(f.path)
+		}
+		var v *Vault
+		if err == nil {
+			name := strings.TrimSuffix(f.name, filepath.Ext(f.name))
+			v, err = OpenVault(name, f.path, data, password, key)
+		}
+		fyne.Do(func() {
+			if err != nil {
+				s.fail(errorText(err))
+				return
+			}
+			s.busy = false
+			s.enter.SetIcon(iconEnter)
+			s.pass.Enable()
+			s.a.rememberFile(v.Name, f.path)
+			s.reset()
+			s.a.addVault(v)
+		})
+	}()
+}
+
+func (s *openScreen) createNew() {
+	name := "New"
+	for i := 0; s.a.hasName(name); i++ {
+		name = "New" + itoa(i+1)
+	}
+	s.a.addVault(NewVault(name))
+}
+
+func (a *App) hasName(name string) bool {
+	for _, v := range a.vaults {
+		if v.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *openScreen) openDemo() {
+	for _, v := range s.a.vaults {
+		if v.Demo {
+			s.a.panel = ""
+			s.a.updateScreens()
+			return
+		}
+	}
+	v, err := OpenDemo()
+	if err != nil {
+		s.a.showError("Error opening demo", err)
+		return
+	}
+	s.a.addVault(v)
+}
+
+func itoa(i int) string {
+	if i == 0 {
+		return "0"
+	}
+	var b []byte
+	for i > 0 {
+		b = append([]byte{byte('0' + i%10)}, b...)
+		i /= 10
+	}
+	return string(b)
+}
