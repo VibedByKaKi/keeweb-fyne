@@ -16,6 +16,7 @@ func main() {
 	a := newApp(fa, win)
 	win.SetContent(a.build())
 	a.installShortcuts()
+	exposeDebug(a)
 
 	// The platform may report its dark or light variant after the first frame, so redraw then and on every change.
 	redraw := func() {
