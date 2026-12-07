@@ -497,13 +497,21 @@ func setVisible(o fyne.CanvasObject, v bool) {
 // footerLayout puts the footer under the body with no gap, like the KeeWeb flex column.
 type footerLayout struct{}
 
+// footerHeightFor is 47 px on a desktop and 55 px at phone width, as measured in KeeWeb.
+func footerHeightFor(width, min float32) float32 {
+	if width <= mobileWidth && min < 55 {
+		return 55
+	}
+	return min
+}
+
 func (footerLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	b, f := objs[0].MinSize(), objs[1].MinSize()
 	return fyne.NewSize(max(b.Width, f.Width), b.Height+f.Height)
 }
 
 func (footerLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
-	fh := objs[1].MinSize().Height
+	fh := footerHeightFor(size.Width, objs[1].MinSize().Height)
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(fyne.NewSize(size.Width, size.Height-fh))
 	objs[1].Move(fyne.NewPos(0, size.Height-fh))

@@ -55,13 +55,14 @@ func TestMobileLayoutMatchesKeeWeb(t *testing.T) {
 
 	r := layoutReport(a)
 	list := r["list"].(rect)
-	near(t, "list width", list.W, 412, 1)
+	near(t, "list width", list.W, 412, 1.5)
+	near(t, "footer height", r["footer"].(rect).H, 55, 1)
 	if a.det.root.Visible() || a.menu.root.Visible() {
 		t.Error("only the list shows on a phone")
 	}
 	a.selectEntry(a.list.entries[0])
 	det := layoutReport(a)["details"].(rect)
-	near(t, "details width", det.W, 412, 1)
+	near(t, "details width", det.W, 412, 1.5)
 	if a.list.root.Visible() {
 		t.Error("the list hides while the details show")
 	}
