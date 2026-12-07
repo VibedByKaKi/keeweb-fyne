@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func titles(v *Vault) map[string]string {
 	out := map[string]string{}
@@ -110,5 +113,95 @@ func TestSearch(t *testing.T) {
 	}
 	if n == 0 {
 		t.Fatal("search found nothing")
+	}
+}
+
+func TestFilters(t *testing.T) {
+	v, err := OpenDemo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := func(f Filter) int {
+		n := 0
+		for _, e := range v.AllEntries() {
+			if f.Matches(e) {
+				n++
+			}
+		}
+		return n
+	}
+	all := count(Filter{Kind: filterAll})
+	if all == 0 {
+		t.Fatal("All Items is empty")
+	}
+	tags := v.Tags()
+	if len(tags) == 0 {
+		t.Fatal("the demo has no tags")
+	}
+	for _, tag := range tags {
+		if n := count(Filter{Kind: filterTag, Tag: tag}); n == 0 || n > all {
+			t.Errorf("tag %q matches %d of %d entries", tag, n, all)
+		}
+	}
+	if n := count(Filter{Kind: filterGroup, Group: v.Root}); n < all {
+		t.Errorf("the root group matches %d entries, All Items %d", n, all)
+	}
+	colored := count(Filter{Kind: filterColor, Color: "*"})
+	var perColor int
+	for _, c := range colorNames {
+		perColor += count(Filter{Kind: filterColor, Color: c})
+	}
+	if colored != perColor {
+		t.Errorf("colored entries: %d, per color: %d", colored, perColor)
+	}
+}
+
+func TestSort(t *testing.T) {
+	v, err := OpenDemo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := v.AllEntries()
+	sortEntries(list, "title")
+	for i := 1; i < len(list); i++ {
+		if strings.ToLower(list[i-1].Title) > strings.ToLower(list[i].Title) {
+			t.Fatalf("%q before %q", list[i-1].Title, list[i].Title)
+		}
+	}
+	sortEntries(list, "-title")
+	for i := 1; i < len(list); i++ {
+		if strings.ToLower(list[i-1].Title) < strings.ToLower(list[i].Title) {
+			t.Fatalf("%q before %q", list[i-1].Title, list[i].Title)
+		}
+	}
+}
+
+func TestSearchOptions(t *testing.T) {
+	e := &Entry{Title: "Apple ID", User: "smith", Password: "hunter2", Notes: "private"}
+	o := defaultSearch()
+	if !o.match(e, "apple") || o.match(e, "hunter2") {
+		t.Error("the password must only match when the Password box is checked")
+	}
+	o.Pass = true
+	if !o.match(e, "hunter2") {
+		t.Error("the password did not match")
+	}
+	o = defaultSearch()
+	o.Case = true
+	if o.match(e, "apple") || !o.match(e, "Apple") {
+		t.Error("case sensitive search is wrong")
+	}
+	o = defaultSearch()
+	o.Regex = true
+	if !o.match(e, "^App.e") {
+		t.Error("regular expression did not match")
+	}
+	o = defaultSearch()
+	if !o.match(e, "smith apple") {
+		t.Error("words should match in any order")
+	}
+	o.Exact = true
+	if o.match(e, "smith apple") {
+		t.Error("exact search must not split words")
 	}
 }
