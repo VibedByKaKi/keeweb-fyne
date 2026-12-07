@@ -27,6 +27,17 @@ The AppImage needs glibc 2.39 or newer and FUSE. Run `chmod +x` on it after down
 
 Not implemented: cloud storage, plugins, auto-type, YubiKey, TOTP and the other themes. Styling uses the Fyne theme.
 
+## Compared with KeeWeb
+
+Left, KeeWeb at app.keeweb.info. Right, this app, drawn offscreen by the `TestScreenshots` test in CI. Both show the demo database with the first entry selected.
+
+| KeeWeb | keeweb-fyne |
+| --- | --- |
+| ![KeeWeb on a desktop](docs/keeweb-desktop.png) | ![keeweb-fyne on a desktop](docs/fyne-desktop.png) |
+| ![KeeWeb on a phone](docs/keeweb-mobile.png) | ![keeweb-fyne on a phone](docs/fyne-mobile.png) |
+
+The pane widths, row heights and the 620 px breakpoint come from the KeeWeb stylesheet. Colors, fonts and icon shapes come from Fyne, so they differ on purpose. The CI run publishes all screenshots in the `ui-screenshots` artifact, in dark and light, for desktop and phone sizes.
+
 ## Build
 
 CI builds every target. Do not build on the development machine.
