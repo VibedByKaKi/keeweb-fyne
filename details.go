@@ -26,7 +26,7 @@ type detailsView struct {
 	entry  *Entry
 
 	titleEdit *blurEntry
-	titleText *widget.RichText
+	titleText *clabel
 	titleTap  *tapRow
 }
 
@@ -66,7 +66,7 @@ func (bodyLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
 
 func (bodyLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	fields, aside := objs[0], objs[1]
-	if size.Width >= 520+asideWidth {
+	if size.Width >= 380+asideWidth {
 		fw := size.Width - asideWidth - 12
 		fields.Move(fyne.NewPos(0, 0))
 		fields.Resize(fyne.NewSize(fw, fields.MinSize().Height))
@@ -118,14 +118,17 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	inTrash := e.Group.Trash
 	colorBtn := newIconButton(entryColorIcon(e.Color), nil)
 	colorBtn.Pad = 4
+	colorBtn.IconPx = 30
 	if !inTrash {
 		colorBtn.OnTap = func() { d.colorMenu(e, colorBtn) }
 	}
 
-	d.titleText = widget.NewRichText(&widget.TextSegment{Text: titleOf(e), Style: widget.RichTextStyle{SizeName: theme.SizeNameHeadingText, TextStyle: fyne.TextStyle{Bold: false}}})
-	d.titleText.Truncation = fyne.TextTruncateEllipsis
+	d.titleText = newCLabel(titleOf(e), theme.ColorNameForeground)
+	d.titleText.SetSize(2.0)
+	d.titleText.SetStyle(fyne.TextStyle{Bold: true})
 	d.titleTap = newTapRow(d.titleText, func() { d.editTitle() })
 	d.titleTap.MinHeight = 42
+	d.titleTap.NoHover = false
 	d.titleTap.Pad = fyne.NewSize(6, 2)
 	d.titleEdit = newBlurEntry()
 	d.titleEdit.TextStyle = fyne.TextStyle{Bold: true}
@@ -140,8 +143,7 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 			d.touch(e)
 			a.list.refresh()
 		}
-		d.titleText.Segments = []widget.RichTextSegment{&widget.TextSegment{Text: titleOf(e), Style: widget.RichTextStyle{SizeName: theme.SizeNameHeadingText}}}
-		d.titleText.Refresh()
+		d.titleText.SetText(titleOf(e))
 		d.titleEdit.Hide()
 		d.titleTap.Show()
 	}
@@ -151,6 +153,7 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	iconBtn := newIconButton(entryIconRes(e.IconID, ""), nil)
 	iconBtn.OnTap = func() { d.iconMenu(e, iconBtn) }
 	iconBtn.W, iconBtn.H = 48, 42
+	iconBtn.IconPx = 30
 	header := container.New(&rowLayout{Gap: 0, Stretch: 1}, colorBtn, titleBox, iconBtn)
 
 	// Fields.
@@ -309,7 +312,7 @@ func (d *detailsView) readOnly(label, value string) fyne.CanvasObject {
 }
 
 // valueBox builds the display/editor pair of an editable field.
-func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, shown func() string, set func(string), after func()) (fyne.CanvasObject, func()) {
+func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, shown func() string, set func(string), after func(), editing func(bool)) (fyne.CanvasObject, func()) {
 	var displayObj fyne.CanvasObject
 	var setDisplay func(string)
 	if multiline {
@@ -351,6 +354,9 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		setDisplay(shown())
 		editor.Hide()
 		row.Show()
+		if editing != nil {
+			editing(false)
+		}
 	}
 	editor.OnSubmitted = func(string) {
 		if !multiline {
@@ -366,36 +372,48 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		row.Hide()
 		editor.Show()
 		d.a.win.Canvas().Focus(editor)
+		if editing != nil {
+			editing(true)
+		}
 	}
 	row.OnTap = start
 	return container.NewStack(row, editor), start
 }
 
 func (d *detailsView) textField(e *Entry, label, value string, multiline, password bool, set func(string), key string) fyne.CanvasObject {
-	shown := func() string { return currentValue(e, key, value) }
+	shown := func() string {
+		v := currentValue(e, key, value)
+		if key == "URL" {
+			return displayURL(v)
+		}
+		return v
+	}
 	box, _ := d.valueBox(e, value, multiline, password, shown, set, func() {
 		if key == "Tags" {
 			d.a.menu.refresh()
 		}
-	})
+	}, nil)
 	var right fyne.CanvasObject = box
-	if !d.a.isMobile() && (key == "UserName" || key == "URL") {
-		opt := newIconButton(theme.MenuDropDownIcon(), nil)
-		opt.Pad = 2
-		opt.OnTap = func() {
-			items := []*fyne.MenuItem{fyne.NewMenuItem("Copy", func() { d.a.copyText(currentValue(e, key, value), label) })}
-			if key == "URL" {
-				items = append(items, fyne.NewMenuItem("Open", func() {
-					if u, err := url.Parse(addScheme(currentValue(e, key, value))); err == nil {
-						_ = d.a.fa.OpenURL(u)
-					}
-				}))
+	if key == "URL" {
+		open := newIconButton(theme.MailForwardIcon(), func() {
+			if u, err := url.Parse(addScheme(e.URL)); err == nil && e.URL != "" {
+				_ = d.a.fa.OpenURL(u)
 			}
-			widget.ShowPopUpMenuAtRelativePosition(fyne.NewMenu("", items...), d.a.win.Canvas(), fyne.NewPos(0, opt.Size().Height), opt)
-		}
-		right = container.NewBorder(nil, nil, nil, opt, box)
+		})
+		open.Pad = 2
+		right = container.NewBorder(nil, nil, nil, open, box)
 	}
 	return container.New(fieldLayout{}, d.label(label, func() string { return currentValue(e, key, value) }), right)
+}
+
+// displayURL drops the scheme, like the Website field of KeeWeb.
+func displayURL(u string) string {
+	for _, p := range []string{"https://", "http://"} {
+		if strings.HasPrefix(strings.ToLower(u), p) {
+			return u[len(p):]
+		}
+	}
+	return u
 }
 
 func addScheme(u string) string {
@@ -423,27 +441,24 @@ func currentValue(e *Entry, key, fallback string) string {
 
 func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
 	shown := func() string { return strings.Repeat("•", len([]rune(e.Password))) }
-	box, start := d.valueBox(e, e.Password, false, true, shown, func(v string) { e.Password = v }, nil)
-	gen := newIconButton(iconBolt, func() {
+	gen := newIconButton(iconBolt, nil)
+	gen.Pad = 2
+	gen.Hide()
+	box, _ := d.valueBox(e, e.Password, false, true, shown, func(v string) { e.Password = v }, nil, func(on bool) {
+		if on {
+			gen.Show()
+		} else {
+			gen.Hide()
+		}
+	})
+	gen.OnTap = func() {
 		d.a.generatorFor(func(p string) {
 			e.Password = p
 			d.touch(e)
 			d.show(e)
 		})
-	})
-	gen.Pad = 2
-	_ = start
-	var right fyne.CanvasObject = container.NewBorder(nil, nil, nil, gen, box)
-	if !d.a.isMobile() {
-		opt := newIconButton(theme.MenuDropDownIcon(), nil)
-		opt.Pad = 2
-		opt.OnTap = func() {
-			items := []*fyne.MenuItem{fyne.NewMenuItem("Copy", func() { d.a.copyText(e.Password, "Password") })}
-			widget.ShowPopUpMenuAtRelativePosition(fyne.NewMenu("", items...), d.a.win.Canvas(), fyne.NewPos(0, opt.Size().Height), opt)
-		}
-		right = container.NewBorder(nil, nil, nil, opt, right)
 	}
-	return container.New(fieldLayout{}, d.label("Password", func() string { return e.Password }), right)
+	return container.New(fieldLayout{}, d.label("Password", func() string { return e.Password }), container.NewBorder(nil, nil, nil, gen, box))
 }
 
 func (d *detailsView) expiresField(e *Entry) fyne.CanvasObject {
@@ -474,7 +489,7 @@ func (d *detailsView) expiresField(e *Entry) fyne.CanvasObject {
 	if e.Expires {
 		initial = e.Expiry.Local().Format("2006-01-02")
 	}
-	box, _ := d.valueBox(e, initial, false, false, shown, set, func() { d.show(e) })
+	box, _ := d.valueBox(e, initial, false, false, shown, set, func() { d.show(e) }, nil)
 	return container.New(fieldLayout{}, d.label("Expires", func() string { return shown() }), box)
 }
 
@@ -486,7 +501,7 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 		}
 		return e.Custom[i].Value
 	}
-	box, _ := d.valueBox(e, f.Value, false, f.Protected, shown, func(v string) { e.Custom[i].Value = v }, nil)
+	box, _ := d.valueBox(e, f.Value, false, f.Protected, shown, func(v string) { e.Custom[i].Value = v }, nil, nil)
 	return container.New(fieldLayout{}, d.label(f.Key, func() string { return e.Custom[i].Value }), box)
 }
 

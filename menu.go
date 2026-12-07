@@ -56,7 +56,7 @@ func (m *menuView) refresh() {
 	all := m.item(theme.GridIcon(), "All Items", f.Kind == filterAll, 0, func() { a.setFilter(Filter{Kind: filterAll}) })
 
 	colorsRow := m.colorsRow()
-	top := container.NewVBox(inset(all), inset(colorsRow), widget.NewSeparator())
+	top := container.NewVBox(inset(all), widget.NewSeparator(), inset(colorsRow), widget.NewSeparator())
 
 	tags := container.NewVBox()
 	seen := map[string]bool{}

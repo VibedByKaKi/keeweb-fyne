@@ -134,6 +134,7 @@ type iconButton struct {
 	Pad     float32
 	bg      *canvas.Rectangle
 	W, H    float32
+	IconPx  float32
 }
 
 func newIconButton(res fyne.Resource, onTap func()) *iconButton {
@@ -144,6 +145,13 @@ func newIconButton(res fyne.Resource, onTap func()) *iconButton {
 }
 
 func (b *iconButton) SetIcon(res fyne.Resource) { b.icon.SetResource(res) }
+
+func (b *iconButton) iconSize() float32 {
+	if b.IconPx > 0 {
+		return b.IconPx
+	}
+	return theme.IconInlineSize()
+}
 
 func (b *iconButton) CreateRenderer() fyne.WidgetRenderer { return &iconButtonRenderer{b: b} }
 func (b *iconButton) Tapped(*fyne.PointEvent) {
@@ -166,12 +174,16 @@ type iconButtonRenderer struct{ b *iconButton }
 
 func (r *iconButtonRenderer) Layout(s fyne.Size) {
 	r.b.bg.Resize(s)
-	is := theme.IconInlineSize()
+	is := r.b.iconSize()
+	if s.Width < is || s.Height < is {
+		r.b.icon.Resize(fyne.NewSize(0, 0))
+		return
+	}
 	r.b.icon.Resize(fyne.NewSize(is, is))
 	r.b.icon.Move(fyne.NewPos((s.Width-is)/2, (s.Height-is)/2))
 }
 func (r *iconButtonRenderer) MinSize() fyne.Size {
-	is := theme.IconInlineSize()
+	is := r.b.iconSize()
 	w, h := is+2*r.b.Pad, is+2*r.b.Pad
 	if r.b.W > w {
 		w = r.b.W
