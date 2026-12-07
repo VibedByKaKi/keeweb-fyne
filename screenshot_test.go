@@ -34,6 +34,7 @@ func TestScreenshots(t *testing.T) {
 		}{{"desktop", 1280, 800}, {"mobile", 412, 915}} {
 			win := fa.NewWindow("KeeWeb")
 			a := newApp(fa, win)
+			win.SetPadded(false)
 			win.SetContent(a.build())
 			win.Resize(fyne.NewSize(size.w, size.h))
 			save := func(step string) {

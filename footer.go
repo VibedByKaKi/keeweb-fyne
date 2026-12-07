@@ -4,6 +4,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
@@ -19,7 +20,7 @@ type footerView struct {
 func newFooterView(a *App) *footerView {
 	f := &footerView{a: a, bg: canvas.NewRectangle(theme.Color(theme.ColorNameHeaderBackground))}
 	f.row = container.New(&rowLayout{Gap: 0, Stretch: 0})
-	f.root = container.NewStack(f.bg, container.NewVBox(widget.NewSeparator(), f.row))
+	f.root = container.NewStack(f.bg, container.New(layout.NewCustomPaddedVBoxLayout(0), widget.NewSeparator(), f.row))
 	return f
 }
 

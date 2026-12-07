@@ -14,6 +14,7 @@ func main() {
 
 	win := fa.NewWindow("KeeWeb")
 	a := newApp(fa, win)
+	win.SetPadded(false)
 	win.SetContent(a.build())
 	a.installShortcuts()
 	exposeDebug(a)
