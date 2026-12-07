@@ -308,7 +308,7 @@ func (d *detailsView) label(text string, copyValue func() string) fyne.CanvasObj
 
 func (d *detailsView) readOnly(label, value string) fyne.CanvasObject {
 	v := newCLabel(value, theme.ColorNameForeground)
-	return container.New(fieldLayout{}, d.label(label, func() string { return value }), container.New(layout.NewCustomPaddedLayout(0, 0, 4, 0), v))
+	return container.New(fieldLayout{}, d.label(label, func() string { return value }), container.New(layout.NewCustomPaddedLayout(0, 0, 2, 0), v))
 }
 
 // valueBox builds the display/editor pair of an editable field.
@@ -541,11 +541,12 @@ func (d *detailsView) historyRow(e *Entry) fyne.CanvasObject {
 	}
 	var v fyne.CanvasObject
 	if e.History > 0 {
-		link := widget.NewHyperlink(text, nil)
-		link.OnTapped = func() { d.showHistory(e) }
-		v = link
+		l := newCLabel(text, theme.ColorNameHyperlink)
+		row := newTapRow(l, func() { d.showHistory(e) })
+		row.Pad = fyne.NewSize(2, 0)
+		v = row
 	} else {
-		v = widget.NewLabel("0 records")
+		v = container.New(layout.NewCustomPaddedLayout(0, 0, 2, 0), newCLabel(text, theme.ColorNameForeground))
 	}
 	return container.New(fieldLayout{}, newTapRowStatic(mutedRight("History")), v)
 }
