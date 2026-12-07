@@ -110,15 +110,14 @@ func (s *settingsView) general() fyne.CanvasObject {
 		a.refreshAll()
 	})
 	cur := a.fa.Preferences().StringWithFallback("theme", "System")
-	themeSel.SetSelected(cur)
+	themeSel.Selected = cur
 
 	clip := widget.NewSelect([]string{"Never", "1 minute"}, func(v string) {
 		a.fa.Preferences().SetBool("clearClipboard", v != "Never")
 	})
+	clip.Selected = "Never"
 	if a.fa.Preferences().BoolWithFallback("clearClipboard", true) {
-		clip.SetSelected("1 minute")
-	} else {
-		clip.SetSelected("Never")
+		clip.Selected = "1 minute"
 	}
 
 	var labels []string
@@ -138,7 +137,7 @@ func (s *settingsView) general() fyne.CanvasObject {
 			}
 		}
 	})
-	sortSel.SetSelected(selected)
+	sortSel.Selected = selected
 	return widget.NewForm(
 		widget.NewFormItem("Theme", themeSel),
 		widget.NewFormItem("Clear clipboard", clip),
