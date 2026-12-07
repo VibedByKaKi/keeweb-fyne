@@ -71,12 +71,16 @@ func (openLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	if y < 8 {
 		y = 8
 	}
-	for _, o := range objs {
+	for i, o := range objs {
 		if !o.Visible() {
 			continue
 		}
 		ms := o.MinSize()
 		wd := ms.Width
+		if i == len(objs)-1 {
+			// The password area is 486 wide, or as wide as the window allows.
+			wd = 486
+		}
 		if wd > size.Width-24 {
 			wd = size.Width - 24
 		}
@@ -139,7 +143,7 @@ func newOpenScreen(a *App) *openScreen {
 
 	s.lastBox = container.NewVBox()
 
-	passArea := container.NewVBox(sized(486, 0, field), s.message, container.NewCenter(s.keyRow), s.lastBox)
+	passArea := container.NewVBox(field, s.message, container.NewCenter(s.keyRow), s.lastBox)
 	s.root = container.New(openLayout{}, s.icons, s.lower, passArea)
 	s.refreshLast()
 
