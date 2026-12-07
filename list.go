@@ -15,18 +15,38 @@ type entryRow struct {
 	title *clabel
 	descr *clabel
 	box   *fyne.Container
+	app   *App
 }
 
-func newEntryRow() *entryRow {
+func newEntryRow(a *App) *entryRow {
 	r := &entryRow{icon: widget.NewIcon(entryIconRes(0, "")), title: newCLabel("title", theme.ColorNameForeground), descr: newCLabel("description", theme.ColorNamePlaceHolder)}
 	r.descr.SetSize(0.85)
+	r.app = a
 	r.box = container.NewBorder(nil, nil, container.New(layout.NewCustomPaddedLayout(0, 0, 4, 0), sized(20, 20, r.icon)),
 		nil, container.New(layout.NewCustomPaddedLayout(6.3, 6.3, 4, 4), container.New(layout.NewCustomPaddedVBoxLayout(0), r.title, r.descr)))
 	r.ExtendBaseWidget(r)
 	return r
 }
 
-func (r *entryRow) CreateRenderer() fyne.WidgetRenderer { return widget.NewSimpleRenderer(r.box) }
+func (r *entryRow) CreateRenderer() fyne.WidgetRenderer {
+	return widget.NewSimpleRenderer(container.New(rowHeight{a: r.app}, r.box))
+}
+
+// rowHeight makes the row 48 px high, or 57 px at phone width like KeeWeb.
+type rowHeight struct{ a *App }
+
+func (l rowHeight) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	ms := objs[0].MinSize()
+	if l.a != nil && l.a.isMobile() {
+		ms.Height += 9
+	}
+	return ms
+}
+
+func (l rowHeight) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(size)
+}
 
 func (r *entryRow) set(e *Entry) {
 	r.icon.SetResource(entryIconRes(e.IconID, e.Color))
@@ -95,7 +115,7 @@ func newListView(a *App) *listView {
 
 	l.list = widget.NewList(
 		func() int { return len(l.entries) },
-		func() fyne.CanvasObject { return newEntryRow() },
+		func() fyne.CanvasObject { return newEntryRow(a) },
 		func(id widget.ListItemID, o fyne.CanvasObject) {
 			if id < len(l.entries) {
 				o.(*entryRow).set(l.entries[id])

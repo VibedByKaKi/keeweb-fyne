@@ -55,6 +55,7 @@ func TestMobileLayoutMatchesKeeWeb(t *testing.T) {
 
 	r := layoutReport(a)
 	list := r["list"].(rect)
+	near(t, "list item height", r["listItemHeight"].(float32), 57, 1.5)
 	near(t, "list width", list.W, 412, 1.5)
 	near(t, "footer height", r["footer"].(rect).H, 55, 1)
 	if a.det.root.Visible() || a.menu.root.Visible() {

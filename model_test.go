@@ -205,3 +205,33 @@ func TestSearchOptions(t *testing.T) {
 		t.Error("exact search must not split words")
 	}
 }
+
+func TestDeleteFlow(t *testing.T) {
+	v, err := OpenDemo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var e *Entry
+	for _, x := range v.AllEntries() {
+		if x.Title == "Apple ID" {
+			e = x
+		}
+	}
+	live := Filter{Kind: filterAll}
+	if !live.Matches(e) {
+		t.Fatal("Apple ID should be in All Items")
+	}
+	v.Delete(e)
+	if live.Matches(e) || !(Filter{Kind: filterTrash}).Matches(e) {
+		t.Fatal("a deleted entry moves from All Items to Trash")
+	}
+	if !v.Modified {
+		t.Fatal("deleting marks the file as modified")
+	}
+	v.EmptyTrash()
+	for _, x := range v.AllEntries() {
+		if x == e {
+			t.Fatal("empty trash removes the entry")
+		}
+	}
+}
