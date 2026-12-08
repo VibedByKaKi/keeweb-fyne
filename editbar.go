@@ -57,7 +57,11 @@ func (a *App) showEditBar(e *blurEntry) func() {
 	content := container.NewStack(canvas.NewRectangle(theme.Color(theme.ColorNameMenuBackground)), container.New(layout.NewCustomPaddedLayout(2, 2, 4, 4), bar))
 	pop := widget.NewPopUp(content, a.win.Canvas())
 	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(e)
-	pop.ShowAtPosition(fyne.NewPos(pos.X, pos.Y+e.MinSize().Height+2))
+	x := (a.win.Canvas().Size().Width - pop.MinSize().Width) / 2
+	if x < 4 {
+		x = 4
+	}
+	pop.ShowAtPosition(fyne.NewPos(x, pos.Y+e.MinSize().Height+2))
 	return func() {
 		if shifted {
 			e.KeyUp(&fyne.KeyEvent{Name: desktop.KeyShiftLeft})

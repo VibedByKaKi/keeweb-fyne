@@ -356,7 +356,7 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 	if multiline {
 		editor.MultiLine = true
 		editor.Wrapping = fyne.TextWrapWord
-		editor.SetMinRowsVisible(3)
+		editor.SetMinRowsVisible(2)
 	}
 	editor.Hide()
 	// The row is as high as the editor, so clicking a field does not move the fields below it.
