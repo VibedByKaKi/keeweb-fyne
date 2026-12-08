@@ -116,7 +116,7 @@ func newOpenScreen(a *App) *openScreen {
 	)
 	s.lower = container.New(&rowLayout{Gap: 0, Stretch: -1},
 		tile(iconServer, "WebDAV", func() { a.openWebDAV(WebDAV{URL: "https://"}) }),
-		tile(iconBolt, "Generate", func() { a.showGenerator() }),
+		tile(iconBolt, "Generate", func() { a.showGenerator(s.lower) }),
 		tile(theme.SettingsIcon(), "Settings", func() { a.toggleSettings() }),
 	)
 	s.lower.Hide()

@@ -6,8 +6,11 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -114,34 +117,33 @@ var genPresets = []struct {
 	{"256-bit hash", genOptions{Length: 64, Digits: true, Lower: true}},
 }
 
-func (a *App) showGenerator() { a.generatorFor(nil) }
+// showGenerator opens the password generator under an anchor, or in the middle of the window.
+func (a *App) showGenerator(anchor fyne.CanvasObject) { a.generatorFor(anchor, nil) }
 
-// generatorFor shows the generator. With use set, the dialog has a button that hands the password back.
-func (a *App) generatorFor(use func(string)) {
+// generatorFor shows the generator as a small card like KeeWeb does: the length, the preset, a slider, the sets of
+// characters and the password with a Copy button. With use set, the button is Use and hands the password back.
+func (a *App) generatorFor(anchor fyne.CanvasObject, use func(string)) {
 	opts := defaultGen()
-	result := widget.NewEntry()
+	result := widget.NewLabel("")
 	result.TextStyle = fyne.TextStyle{Monospace: true}
+	result.Alignment = fyne.TextAlignCenter
+	result.Wrapping = fyne.TextWrapBreak
+	result.Selectable = true
 	regen := func() { result.SetText(opts.generate()) }
 
 	length := widget.NewSlider(4, 64)
-	lengthLabel := widget.NewLabel("")
 	length.Step = 1
-	checks := map[string]*widget.Check{}
+	lengthLabel := newCLabel("", theme.ColorNameForeground)
+	lengthLabel.Natural = true
 	mk := func(name string, p *bool) *widget.Check {
 		c := widget.NewCheck(name, func(v bool) {
 			*p = v
 			regen()
 		})
-		checks[name] = c
 		return c
 	}
-	upper := mk("Uppercase latin letters", &opts.Upper)
-	lower := mk("Lowercase latin letters", &opts.Lower)
-	digits := mk("Digits", &opts.Digits)
-	special := mk("Special symbols", &opts.Special)
-	brackets := mk("Brackets", &opts.Brackets)
-	high := mk("High ASCII characters", &opts.High)
-	ambig := mk("Ambiguous symbols", &opts.Ambiguous)
+	upper, lower, digits := mk("ABC", &opts.Upper), mk("abc", &opts.Lower), mk("123", &opts.Digits)
+	special, brackets, high, ambig := mk("!@#", &opts.Special), mk("{(<", &opts.Brackets), mk("äæ±", &opts.High), mk("0Oo", &opts.Ambiguous)
 
 	apply := func() {
 		length.SetValue(float64(opts.Length))
@@ -172,28 +174,49 @@ func (a *App) generatorFor(use func(string)) {
 			}
 		}
 	})
+	preset.Selected = genPresets[0].Name
 	apply()
 	regen()
 
-	copyBtn := widget.NewButton("Copy", func() { a.copyText(result.Text, "Password") })
-	newBtn := widget.NewButton("New password", regen)
-	body := container.NewVBox(
-		widget.NewLabel("Generator"), result,
-		container.NewGridWithColumns(2, newBtn, copyBtn),
-		preset, lengthLabel, length,
-		upper, lower, digits, special, brackets, high, ambig,
-	)
-	confirm := "Close"
-	var d dialog.Dialog
+	var pop *widget.PopUp
+	refresh := newIconButton(theme.ViewRefreshIcon(), regen)
+	primary := widget.NewButton("Copy", func() { a.copyText(result.Text, "Password") })
 	if use != nil {
-		d = dialog.NewCustomConfirm("Generate", "Use", "Cancel", body, func(ok bool) {
-			if ok {
-				use(result.Text)
-			}
-		}, a.win)
-	} else {
-		d = dialog.NewCustom("Generate", confirm, body, a.win)
+		primary = widget.NewButton("Use", func() {
+			pop.Hide()
+			use(result.Text)
+		})
 	}
-	d.Resize(fyne.NewSize(360, d.MinSize().Height))
-	d.Show()
+	primary.Importance = widget.HighImportance
+	body := container.New(layout.NewCustomPaddedLayout(10, 10, 12, 12), container.NewVBox(
+		container.NewBorder(nil, nil, lengthLabel, refresh),
+		preset, length,
+		container.NewGridWithColumns(2, upper, lower, digits, special, brackets, high, ambig),
+		result,
+		primary,
+	))
+	card := canvas.NewRectangle(theme.Color(theme.ColorNameMenuBackground))
+	card.CornerRadius = 4
+	card.StrokeColor = theme.Color(theme.ColorNameSeparator)
+	card.StrokeWidth = 1
+	content := container.NewStack(card, container.NewThemeOverride(body, compactTheme{}))
+	pop = widget.NewPopUp(content, a.win.Canvas())
+	pop.Resize(fyne.NewSize(260, content.MinSize().Height))
+	size := a.win.Canvas().Size()
+	switch {
+	case anchor == nil:
+		pop.ShowAtPosition(fyne.NewPos((size.Width-260)/2, (size.Height-pop.Size().Height)/2))
+	default:
+		ap := fyne.CurrentApp().Driver().AbsolutePositionForObject(anchor)
+		x := ap.X + anchor.Size().Width - 260
+		if ap.X < size.Width/2 {
+			x = ap.X
+		}
+		x = fyne.Max(4, fyne.Min(x, size.Width-264))
+		y := ap.Y + anchor.Size().Height + 4
+		if y+pop.Size().Height > size.Height {
+			y = ap.Y - pop.Size().Height - 4
+		}
+		pop.ShowAtPosition(fyne.NewPos(x, fyne.Max(4, y)))
+	}
 }

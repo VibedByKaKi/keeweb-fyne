@@ -1,11 +1,13 @@
 package main
 
 import (
+	"image/color"
 	"net/url"
 	"runtime"
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
@@ -21,6 +23,8 @@ type settingsView struct {
 	section string
 	content *fyne.Container
 	menuBox *fyne.Container
+	scroll  *container.Scroll
+	anchors map[string]fyne.CanvasObject
 }
 
 func newSettingsView(a *App) *settingsView {
@@ -39,9 +43,10 @@ func (a *App) openSettings(section string) {
 	a.updateScreens()
 }
 
+// item is a line of the settings menu. Sub items are the indented lines under General.
 func (s *settingsView) item(title string, section string, icon fyne.Resource) fyne.CanvasObject {
-	l := widget.NewLabel(title)
-	r := newTapRow(container.NewBorder(nil, nil, widget.NewIcon(icon), nil, l), func() {
+	l := newCLabel(title, theme.ColorNameForeground)
+	r := newTapRow(container.NewBorder(nil, nil, container.NewHBox(widget.NewIcon(icon)), nil, l), func() {
 		s.section = section
 		s.refresh()
 	})
@@ -51,12 +56,40 @@ func (s *settingsView) item(title string, section string, icon fyne.Resource) fy
 	return inset(r)
 }
 
+func (s *settingsView) subItem(title, target string) fyne.CanvasObject {
+	l := newCLabel(title, theme.ColorNamePlaceHolder)
+	r := newTapRow(container.New(layout.NewCustomPaddedLayout(0, 0, 28, 0), l), func() {
+		s.section = "General"
+		s.refresh()
+		s.scrollTo(target)
+	})
+	r.MinHeight = 28
+	return inset(r)
+}
+
+func (s *settingsView) scrollTo(target string) {
+	obj := s.anchors[target]
+	if obj == nil || s.scroll == nil {
+		return
+	}
+	d := fyne.CurrentApp().Driver()
+	y := d.AbsolutePositionForObject(obj).Y - d.AbsolutePositionForObject(s.scroll.Content).Y
+	s.scroll.ScrollToOffset(fyne.NewPos(0, y))
+}
+
 func (s *settingsView) refresh() {
 	a := s.a
 	s.menuBox.Objects = nil
 	s.menuBox.Add(s.item("General", "General", theme.SettingsIcon()))
+	if s.section == "General" {
+		s.menuBox.Add(s.subItem("Appearance", "appearance"))
+		s.menuBox.Add(s.subItem("Function", "function"))
+	}
+	s.menuBox.Add(widget.NewSeparator())
 	s.menuBox.Add(s.item("Shortcuts", "Shortcuts", theme.ComputerIcon()))
+	s.menuBox.Add(widget.NewSeparator())
 	s.menuBox.Add(s.item("About", "About", theme.InfoIcon()))
+	s.menuBox.Add(widget.NewSeparator())
 	s.menuBox.Add(s.item("Help", "Help", theme.HelpIcon()))
 	if len(a.vaults) > 0 {
 		s.menuBox.Add(widget.NewSeparator())
@@ -66,73 +99,133 @@ func (s *settingsView) refresh() {
 	}
 	s.menuBox.Refresh()
 
+	s.anchors = map[string]fyne.CanvasObject{}
 	var body fyne.CanvasObject
+	title, icon := s.section, fyne.Resource(theme.SettingsIcon())
 	switch {
 	case s.section == "Shortcuts":
-		body = s.shortcuts()
+		body, title, icon = s.shortcuts(), "Shortcuts", theme.ComputerIcon()
 	case s.section == "About":
-		body = s.about()
+		body, title, icon = s.about(), "About", theme.InfoIcon()
 	case s.section == "Help":
-		body = s.help()
+		body, title, icon = s.help(), "Help", theme.HelpIcon()
 	case strings.HasPrefix(s.section, "file:"):
-		body = s.file(strings.TrimPrefix(s.section, "file:"))
+		name := strings.TrimPrefix(s.section, "file:")
+		body, title, icon = s.file(name), name, iconUnlock
 	default:
-		body = s.general()
+		body, title = s.general(), "General Settings"
 	}
-	title := widget.NewLabelWithStyle(strings.TrimPrefix(s.section, "file:"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	page := container.NewVScroll(container.New(layout.NewCustomPaddedLayout(18, 18, 18, 18), container.NewVBox(title, body)))
+	head := newCLabel(title, theme.ColorNameForeground)
+	head.SetSize(2.0)
+	head.SetStyle(fyne.TextStyle{Bold: true})
+	back := newTapRow(container.NewHBox(newCLabel("return to app", theme.ColorNameForeground), widget.NewIcon(iconBackCircle)), func() { a.toggleSettings() })
+	back.Pad = fyne.NewSize(4, 2)
+	headRow := container.NewBorder(nil, nil, container.NewHBox(sized(32, 32, widget.NewIcon(icon)), head), back)
+	pageBox := container.NewVBox(container.New(layout.NewCustomPaddedLayout(10, 6, 0, 0), headRow), body)
+	s.scroll = container.NewVScroll(container.New(layout.NewCustomPaddedLayout(0, 18, 18, 18), pageBox))
+	page := fyne.CanvasObject(s.scroll)
 
 	backRow := newTapRow(container.NewHBox(widget.NewIcon(theme.NavigateBackIcon()), widget.NewLabel("back")), func() { a.toggleSettings() })
 	backRow.MinHeight = 36
-	left := container.NewVBox(inset(backRow), s.menuBox)
+	left := container.NewVBox(s.menuBox)
 	if a.isMobile() {
-		s.root.Objects = []fyne.CanvasObject{container.NewBorder(left, nil, nil, nil, page)}
+		s.root.Objects = []fyne.CanvasObject{container.NewBorder(container.NewVBox(inset(backRow), left), nil, nil, nil, page)}
 	} else {
-		s.root.Objects = []fyne.CanvasObject{container.NewBorder(nil, nil, sized(menuWidth, 0, container.NewVScroll(left)), nil, container.NewBorder(nil, nil, widget.NewSeparator(), nil, page))}
+		s.root.Objects = []fyne.CanvasObject{container.NewBorder(nil, nil, sized(menuWidth, 0, container.NewStack(canvas.NewRectangle(theme.Color(theme.ColorNameHeaderBackground)), container.NewVScroll(left))), nil, container.NewBorder(nil, nil, widget.NewSeparator(), nil, page))}
 	}
 	s.root.Refresh()
 }
 
+// themeCard is a swatch of a theme: its name over a button in its action color, drawn with its own colors.
+func (s *settingsView) themeCard(name string, selected bool, tap func()) fyne.CanvasObject {
+	var p palette
+	if k := themeByName(name); k != nil {
+		p = k.colors()
+	} else {
+		p = kwThemes[0].colors()
+	}
+	bg := canvas.NewRectangle(p.Background)
+	bg.CornerRadius = 4
+	bg.StrokeColor = p.LightBorder
+	bg.StrokeWidth = 1
+	if selected {
+		bg.StrokeColor = color.NRGBA{R: 0x3a, G: 0x69, B: 0xa8, A: 255}
+		bg.StrokeWidth = 3
+	}
+	title := canvas.NewText(name, p.Text)
+	title.TextSize = 12
+	title.Alignment = fyne.TextAlignCenter
+	line := canvas.NewRectangle(p.LightBorder)
+	line.SetMinSize(fyne.NewSize(0, 1))
+	btn := canvas.NewRectangle(p.Action)
+	btn.CornerRadius = 3
+	dots := canvas.NewText("•••", p.ActionText)
+	dots.TextSize = 12
+	dots.Alignment = fyne.TextAlignCenter
+	button := container.NewStack(btn, container.NewCenter(dots))
+	content := container.NewVBox(container.New(layout.NewCustomPaddedLayout(8, 4, 12, 12), container.NewVBox(title, line)), container.New(layout.NewCustomPaddedLayout(2, 14, 22, 22), sized(0, 38, button)))
+	card := newTapRow(sized(122, 88, container.NewStack(bg, content)), tap)
+	card.Pad = fyne.NewSize(0, 0)
+	card.NoHover = true
+	return card
+}
+
 func (s *settingsView) general() fyne.CanvasObject {
 	a := s.a
-	themeSel := widget.NewSelect(themeNames(), func(v string) {
-		a.fa.Preferences().SetString("theme", v)
-		applyTheme(a.fa, v)
+	prefs := a.fa.Preferences()
+	section := func(title, anchor string) fyne.CanvasObject {
+		l := newCLabel(title, theme.ColorNameForeground)
+		l.SetSize(1.6)
+		l.SetStyle(fyne.TextStyle{Bold: true})
+		box := container.New(layout.NewCustomPaddedLayout(14, 6, 0, 0), l)
+		s.anchors[anchor] = box
+		return box
+	}
+	bold := func(t string) fyne.CanvasObject {
+		return widget.NewLabelWithStyle(t, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	}
+
+	cur := prefs.StringWithFallback("theme", "System")
+	cards := container.NewGridWrap(fyne.NewSize(130, 96))
+	for _, k := range kwThemes {
+		k := k
+		cards.Add(s.themeCard(k.Name, cur == k.Name, func() {
+			prefs.SetString("theme", k.Name)
+			applyTheme(a.fa, k.Name)
+			a.refreshAll()
+		}))
+	}
+	auto := widget.NewCheck("Automatically switch between light and dark theme when possible", func(v bool) {
+		if v {
+			prefs.SetString("theme", "System")
+		} else {
+			prefs.SetString("theme", kwThemes[0].Name)
+		}
+		applyTheme(a.fa, prefs.String("theme"))
 		a.refreshAll()
 	})
-	cur := a.fa.Preferences().StringWithFallback("theme", "System")
-	themeSel.Selected = cur
+	auto.Checked = cur == "System"
 
-	clip := widget.NewSelect([]string{"Never", "1 minute"}, func(v string) {
-		a.fa.Preferences().SetBool("clearClipboard", v != "Never")
+	subgroups := widget.NewCheck("Show entries from all subgroups", func(v bool) {
+		prefs.SetBool("hideSubgroups", !v)
+		a.list.refresh()
 	})
+	subgroups.Checked = !prefs.Bool("hideSubgroups")
+
+	intervals := []string{"Disabled", "Every 30 seconds", "Every minute", "Every 5 minutes"}
+	sync := widget.NewSelect(intervals, func(v string) { prefs.SetString("syncInterval", v) })
+	sync.Selected = prefs.StringWithFallback("syncInterval", "Every 30 seconds")
+	clip := widget.NewSelect([]string{"Never", "After a minute"}, func(v string) { prefs.SetBool("clearClipboard", v != "Never") })
 	clip.Selected = "Never"
-	if a.fa.Preferences().BoolWithFallback("clearClipboard", true) {
-		clip.Selected = "1 minute"
+	if prefs.BoolWithFallback("clearClipboard", true) {
+		clip.Selected = "After a minute"
 	}
-
-	var labels []string
-	selected := ""
-	for _, o := range sortOptions {
-		labels = append(labels, o.Label)
-		if o.Value == a.sortBy {
-			selected = o.Label
-		}
-	}
-	sortSel := widget.NewSelect(labels, func(v string) {
-		for _, o := range sortOptions {
-			if o.Label == v {
-				a.sortBy = o.Value
-				a.fa.Preferences().SetString("sort", o.Value)
-				a.list.refresh()
-			}
-		}
-	})
-	sortSel.Selected = selected
-	return widget.NewForm(
-		widget.NewFormItem("Theme", themeSel),
-		widget.NewFormItem("Clear clipboard", clip),
-		widget.NewFormItem("Sort entries by", sortSel),
+	return container.NewVBox(
+		section("Appearance", "appearance"),
+		bold("Theme:"), cards, auto, subgroups,
+		section("Function", "function"),
+		bold("Automatically save and sync periodically:"), sync,
+		bold("Clear the clipboard:"), clip,
 	)
 }
 

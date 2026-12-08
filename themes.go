@@ -134,6 +134,7 @@ type appTheme struct {
 
 func (t *appTheme) Font(s fyne.TextStyle) fyne.Resource     { return t.base.Font(s) }
 func (t *appTheme) Icon(n fyne.ThemeIconName) fyne.Resource { return t.base.Icon(n) }
+
 // Size gives the interface the 12 to 14 px text of KeeWeb, instead of the 14 px of the Fyne default.
 func (t *appTheme) Size(n fyne.ThemeSizeName) float32 {
 	if n == theme.SizeNameText {

@@ -24,6 +24,13 @@ func newFooterView(a *App) *footerView {
 	return f
 }
 
+// genButton is the lightning bolt that opens the generator over itself.
+func (f *footerView) genButton() *iconButton {
+	var b *iconButton
+	b = f.button(iconBolt, func() { f.a.showGenerator(b) })
+	return b
+}
+
 func (f *footerView) button(res fyne.Resource, tap func()) *iconButton {
 	b := newIconButton(res, tap)
 	b.W, b.H = 50, footerHeight
@@ -68,7 +75,7 @@ func (f *footerView) refresh() {
 	objs = append(objs,
 		f.button(theme.HelpIcon(), func() { a.openSettings("Help") }),
 		f.button(theme.SettingsIcon(), func() { a.toggleSettings() }),
-		f.button(iconBolt, func() { a.showGenerator() }),
+		f.genButton(),
 		f.button(theme.LogoutIcon(), func() { a.lock() }),
 	)
 	// KeeWeb lists the files first, then the stretching Open / New area. Put the open row after the files.

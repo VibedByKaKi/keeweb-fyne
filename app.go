@@ -89,8 +89,13 @@ func (a *App) build() fyne.CanvasObject {
 	a.bg = canvas.NewRectangle(theme.Color(theme.ColorNameBackground))
 	a.refreshAll()
 	go func() {
-		for range time.Tick(30 * time.Second) {
-			fyne.Do(a.autoSync)
+		var last time.Time
+		for range time.Tick(5 * time.Second) {
+			every := map[string]time.Duration{"Every 30 seconds": 30 * time.Second, "Every minute": time.Minute, "Every 5 minutes": 5 * time.Minute}
+			if d, ok := every[a.fa.Preferences().StringWithFallback("syncInterval", "Every 30 seconds")]; ok && time.Since(last) >= d {
+				last = time.Now()
+				fyne.Do(a.autoSync)
+			}
 		}
 	}()
 	a.toastLabel = widget.NewLabel("")
@@ -403,6 +408,9 @@ func (a *App) visibleEntries() []*Entry {
 				continue
 			}
 			if a.filter.Kind == filterGroup && a.filter.Vault != v {
+				continue
+			}
+			if a.filter.Kind == filterGroup && a.fa.Preferences().Bool("hideSubgroups") && e.Group != a.filter.Group {
 				continue
 			}
 			if a.query != "" && (e.Group.searchOff() || !a.opts.match(e, a.query)) {

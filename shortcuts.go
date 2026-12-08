@@ -46,7 +46,7 @@ func (a *App) installShortcuts() {
 			c.Focus(a.list.search)
 		}
 	})
-	add(fyne.KeyG, cmd, func() { a.showGenerator() })
+	add(fyne.KeyG, cmd, func() { a.showGenerator(nil) })
 	add(fyne.KeyComma, cmd, a.toggleSettings)
 	add(fyne.KeyO, cmd, func() {
 		if a.panel == "" {
