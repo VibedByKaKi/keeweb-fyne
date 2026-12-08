@@ -147,7 +147,11 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 		d.titleEdit.Hide()
 		d.titleTap.Show()
 	}
-	d.titleEdit.OnSubmitted = func(string) { commit() }
+	d.titleEdit.OnSubmitted = func(string) {
+		commit()
+		// A hidden entry that keeps the focus would swallow Ctrl+S and the other shortcuts.
+		a.win.Canvas().Unfocus()
+	}
 	d.titleEdit.OnBlur = commit
 
 	iconBtn := newIconButton(entryIconRes(e.IconID, ""), nil)
@@ -380,6 +384,7 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 	editor.OnSubmitted = func(string) {
 		if !multiline {
 			commit()
+			d.a.win.Canvas().Unfocus()
 		}
 	}
 	editor.OnBlur = commit

@@ -55,6 +55,8 @@ type App struct {
 	body   *fyne.Container
 	toastP *widget.PopUp
 	bg     *canvas.Rectangle
+
+	shortcuts map[shortcutKey]func()
 }
 
 func newApp(fa fyne.App, win fyne.Window) *App {
@@ -342,30 +344,43 @@ func errorText(err error) string {
 	return m
 }
 
+// shortcutKey identifies a keyboard shortcut in the table of the app.
+type shortcutKey struct {
+	name fyne.KeyName
+	mod  fyne.KeyModifier
+}
+
+// shortcutHook receives the custom shortcuts that a focused entry would otherwise swallow, because Fyne hands a
+// shortcut to the focused widget only and never to the window.
+var shortcutHook func(*desktop.CustomShortcut) bool
+
 func (a *App) installShortcuts() {
-	c := a.win.Canvas()
-	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyS, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) {
+	a.shortcuts = map[shortcutKey]func(){}
+	add := func(name fyne.KeyName, fn func()) {
+		a.shortcuts[shortcutKey{name, fyne.KeyModifierShortcutDefault}] = fn
+		a.win.Canvas().AddShortcut(&desktop.CustomShortcut{KeyName: name, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) { fn() })
+	}
+	add(fyne.KeyS, func() {
 		if v := a.activeVault(); v != nil {
 			a.save(v, false)
 		}
 	})
-	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyF, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) {
+	add(fyne.KeyF, func() {
 		if a.hasVaults() && a.panel == "" {
 			a.win.Canvas().Focus(a.list.search)
 		}
 	})
-	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyL, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) {
-		a.lock()
-	})
-	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyN, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) {
-		a.list.newEntry()
-	})
-	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyG, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) {
-		a.showGenerator()
-	})
-	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyComma, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) {
-		a.toggleSettings()
-	})
+	add(fyne.KeyL, a.lock)
+	add(fyne.KeyN, func() { a.list.newEntry() })
+	add(fyne.KeyG, func() { a.showGenerator() })
+	add(fyne.KeyComma, a.toggleSettings)
+	shortcutHook = func(s *desktop.CustomShortcut) bool {
+		fn, ok := a.shortcuts[shortcutKey{s.KeyName, s.Modifier}]
+		if ok {
+			fn()
+		}
+		return ok
+	}
 }
 
 // activeVault is the vault of the selected entry, filter or the first one.

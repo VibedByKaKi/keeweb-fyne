@@ -67,7 +67,7 @@ func (r *entryRow) set(e *Entry) {
 type listView struct {
 	a       *App
 	root    *fyne.Container
-	search  *widget.Entry
+	search  *blurEntry
 	clear   *iconButton
 	adv     *fyne.Container
 	list    *widget.List
@@ -83,7 +83,7 @@ type listView struct {
 
 func newListView(a *App) *listView {
 	l := &listView{a: a}
-	l.search = widget.NewEntry()
+	l.search = newBlurEntry()
 	l.search.OnChanged = func(s string) {
 		a.query = s
 		if s == "" {

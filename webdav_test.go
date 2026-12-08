@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/test"
 )
 
@@ -263,5 +265,49 @@ func TestWebDAVTwoApps(t *testing.T) {
 	}
 	if len(first.list.entries) != 2 || len(second.list.entries) != 2 {
 		t.Errorf("lists show %d and %d entries", len(first.list.entries), len(second.list.entries))
+	}
+}
+
+// Ctrl+S must save while an entry has the focus, like the search field or an open field editor.
+func TestShortcutWorksInAnEntry(t *testing.T) {
+	w := davFile(t)
+	fa := test.NewApp()
+	defer fa.Quit()
+	win := fa.NewWindow("KeeWeb")
+	a := newApp(fa, win)
+	win.SetPadded(false)
+	win.SetContent(a.build())
+	a.installShortcuts()
+
+	v := NewVault("Shared")
+	v.Password = "pw"
+	v.Remote = &w
+	a.addVault(v)
+	waitSync(t, a, v)
+
+	edit(v.AddEntry(v.Root, ""), func(e *Entry) { e.Title = "Typed" })
+	if !v.Modified {
+		t.Fatal("the vault should have changes")
+	}
+	win.Canvas().Focus(a.list.search)
+	if win.Canvas().Focused() == nil {
+		t.Fatal("the search field should have the focus")
+	}
+	// What Fyne does for Ctrl+S: the focused entry gets the shortcut, not the window.
+	a.list.search.TypedShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyS, Modifier: fyne.KeyModifierShortcutDefault})
+	deadline := time.Now().Add(30 * time.Second)
+	for v.Modified && time.Now().Before(deadline) {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if v.Modified {
+		t.Fatal("Ctrl+S in the search field did not save")
+	}
+	data, _, err := w.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := OpenVault("Shared", "", data, "pw", nil)
+	if err != nil || entryByTitle(saved, "Typed") == nil {
+		t.Fatalf("the server file does not hold the entry: %v", err)
 	}
 }
