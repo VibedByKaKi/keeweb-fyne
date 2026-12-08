@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -69,7 +70,7 @@ func (openLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 			total += o.MinSize().Height
 		}
 	}
-	y := (size.Height - total) * 0.38
+	y := (size.Height - total) * 0.45
 	if y < 8 {
 		y = 8
 	}
@@ -97,12 +98,14 @@ func newOpenScreen(a *App) *openScreen {
 
 	tile := func(res fyne.Resource, label string, tap func()) fyne.CanvasObject {
 		icon := widget.NewIcon(res)
-		cap := widget.NewLabelWithStyle(label, fyne.TextAlignCenter, fyne.TextStyle{})
-		cap.Importance = widget.LowImportance
-		content := container.NewVBox(sized(42, 42, icon), cap)
-		r := newTapRow(content, tap)
+		cap := newCLabel(label, theme.ColorNamePlaceHolder)
+		cap.SetSize(0.8)
+		cap.Natural = true
+		cap.Center = true
+		content := container.New(layout.NewCustomPaddedVBoxLayout(6), sized(48, 48, container.NewCenter(sized(48, 48, icon))), cap)
+		r := newTapRow(sized(60, 0, content), tap)
 		r.NoHover = false
-		r.Pad = fyne.NewSize(12, 4)
+		r.Pad = fyne.NewSize(10, 8)
 		return r
 	}
 	s.icons = container.New(&rowLayout{Gap: 0, Stretch: -1},
@@ -119,6 +122,7 @@ func newOpenScreen(a *App) *openScreen {
 	s.lower.Hide()
 
 	s.fake = newTapRow(muted("Click to open a file"), s.pickFile)
+	s.fake.NoHover = true
 	s.fake.Pad = fyne.NewSize(12, 8)
 	s.fake.MinHeight = 50
 	border := canvas.NewRectangle(color.Transparent)
@@ -133,7 +137,7 @@ func newOpenScreen(a *App) *openScreen {
 	s.enter = newIconButton(iconEnter, s.activate)
 	s.enter.W, s.enter.H = 50, 50
 
-	inputStack := container.NewStack(fakeBox, s.pass)
+	inputStack := container.NewThemeOverride(container.NewStack(fakeBox, s.pass), bigText{})
 	field := container.NewBorder(nil, nil, nil, s.enter, inputStack)
 	s.message = widget.NewLabel("")
 	s.message.Importance = widget.DangerImportance
@@ -382,4 +386,21 @@ func itoa(i int) string {
 		i /= 10
 	}
 	return string(b)
+}
+
+// bigText is the theme of the password field, which KeeWeb draws with large text.
+type bigText struct{}
+
+func (bigText) cur() fyne.Theme { return fyne.CurrentApp().Settings().Theme() }
+
+func (b bigText) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
+	return b.cur().Color(n, v)
+}
+func (b bigText) Font(s fyne.TextStyle) fyne.Resource     { return b.cur().Font(s) }
+func (b bigText) Icon(n fyne.ThemeIconName) fyne.Resource { return b.cur().Icon(n) }
+func (b bigText) Size(n fyne.ThemeSizeName) float32 {
+	if n == theme.SizeNameText {
+		return 22
+	}
+	return b.cur().Size(n)
 }

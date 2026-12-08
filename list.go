@@ -217,7 +217,36 @@ func (l *listView) createMenu() {
 	a.showDropdown(l.newBtn, []popupRow{
 		{Icon: widget.NewIcon(iconFor("key", "")), Text: "Entry", Hint: hint, Action: func() { l.newEntry() }},
 		{Icon: widget.NewIcon(iconFor("folder", "")), Text: "Group", Action: func() { l.newGroup() }},
+		{Icon: widget.NewIcon(iconFor("doc", "")), Text: "Template", Action: func() { l.newTemplate() }},
 	})
+}
+
+// newTemplate adds an entry to the Templates group, which it creates when the file has none.
+func (l *listView) newTemplate() {
+	a := l.a
+	if !a.hasVaults() || a.panel != "" || !a.main.Visible() {
+		return
+	}
+	v := a.vaults[0]
+	if a.selected != nil {
+		v = a.selected.Vault
+	}
+	var tpl *Group
+	for _, g := range v.Root.Groups {
+		if g.Name == "Templates" {
+			tpl = g
+		}
+	}
+	if tpl == nil {
+		tpl = v.AddGroup(v.Root, "Templates")
+	}
+	e := v.AddEntry(tpl, "")
+	a.query = ""
+	l.search.SetText("")
+	a.setFilter(Filter{Kind: filterGroup, Group: tpl, Vault: v})
+	a.foot.refresh()
+	a.selectEntry(e)
+	a.det.editTitle()
 }
 
 // newGroup adds a group in the selected one and opens its panel to name it.

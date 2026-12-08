@@ -13,9 +13,10 @@ import (
 // groupPanel is the Group page that KeeWeb shows from the cog of the selected group: the name, the search flag, the
 // icon and the button that deletes the group with its entries.
 type groupPanel struct {
-	a    *App
-	root *fyne.Container
-	g    *Group
+	a         *App
+	root      *fyne.Container
+	g         *Group
+	showIcons bool
 }
 
 func newGroupPanel(a *App) *groupPanel {
@@ -31,12 +32,14 @@ func (a *App) showGroupPanel(g *Group) {
 	a.group.g = g
 	a.panel = "group"
 	a.group.refresh()
+	a.menu.refresh()
 	a.updateScreens()
 }
 
 func (p *groupPanel) close() {
 	p.a.panel = ""
 	p.a.refreshAll()
+	p.a.main.Refresh()
 }
 
 func (p *groupPanel) refresh() {
@@ -45,8 +48,7 @@ func (p *groupPanel) refresh() {
 		return
 	}
 	readonly := g.Trash
-	back := newTapRow(container.NewHBox(widget.NewLabel("return to app"), widget.NewIcon(theme.NavigateBackIcon())), p.close)
-	back.MinHeight = 36
+	back := newTapRow(container.NewHBox(widget.NewLabel("return to app"), widget.NewIcon(iconBackCircle)), p.close)
 
 	name := newBlurEntry()
 	name.SetText(g.Name)
@@ -77,38 +79,51 @@ func (p *groupPanel) refresh() {
 		search.Disable()
 	}
 
-	icons := container.NewGridWrap(fyne.NewSize(40, 40))
-	for _, id := range groupIcons {
-		id := id
-		b := newIconButton(entryIconRes(id, ""), func() {
-			g.IconID, g.Modified = id, time.Now()
-			g.Vault.setModified()
-			a.menu.refresh()
-			a.foot.refresh()
-			p.refresh()
-		})
-		b.IconPx = 22
-		b.W, b.H = 40, 40
-		if g.IconID == id || (g.IconID == 0 && id == 48) {
-			b.Selected = true
+	var iconPart fyne.CanvasObject
+	current := newIconButton(entryIconRes(g.IconID, ""), func() {
+		p.showIcons = !p.showIcons
+		p.refresh()
+	})
+	current.IconPx = 40
+	current.W, current.H = 56, 56
+	if p.showIcons && !readonly {
+		icons := container.NewGridWrap(fyne.NewSize(44, 44))
+		for _, id := range groupIcons {
+			id := id
+			b := newIconButton(entryIconRes(id, ""), func() {
+				g.IconID, g.Modified = id, time.Now()
+				g.Vault.setModified()
+				p.showIcons = false
+				a.menu.refresh()
+				a.foot.refresh()
+				p.refresh()
+			})
+			b.IconPx = 24
+			b.W, b.H = 44, 44
+			b.Selected = g.IconID == id
+			icons.Add(b)
 		}
-		icons.Add(b)
+		iconPart = container.NewVBox(container.NewHBox(current), icons)
+	} else {
+		iconPart = container.NewHBox(current)
 	}
 
-	form := container.NewVBox(
-		widget.NewLabelWithStyle("Group", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		widget.NewLabel("Name:"), name,
-		search,
-		widget.NewLabel("Icon:"), icons,
-	)
-	content := container.New(layout.NewCustomPaddedLayout(12, 12, 18, 18), container.NewVScroll(form))
+	title := newCLabel("Group", theme.ColorNameForeground)
+	title.SetSize(2.0)
+	title.SetStyle(fyne.TextStyle{Bold: true})
+	head := container.NewBorder(nil, nil, title, back, nil)
+	bold := func(s string) fyne.CanvasObject {
+		return widget.NewLabelWithStyle(s, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	}
+	form := container.NewVBox(bold("Name:"), name, search, bold("Icon:"), iconPart)
+	content := container.New(layout.NewCustomPaddedLayout(0, 12, 18, 18), container.NewVScroll(form))
 	var bottom fyne.CanvasObject = layout.NewSpacer()
 	if !readonly && g.Parent != nil {
 		del := newIconButton(theme.DeleteIcon(), func() { p.deleteGroup() })
 		del.W, del.H = 39, 42
-		bottom = container.NewHBox(del, muted("Delete group with all entries"))
+		bottom = container.NewHBox(del)
 	}
-	p.root.Objects = []fyne.CanvasObject{container.NewBorder(container.NewVBox(back, widget.NewSeparator()), container.New(layout.NewCustomPaddedLayout(0, 6, 18, 0), bottom), nil, nil, content)}
+	p.root.Objects = []fyne.CanvasObject{container.NewBorder(container.New(layout.NewCustomPaddedLayout(10, 10, 18, 18), head), container.New(layout.NewCustomPaddedLayout(0, 6, 18, 0), bottom), nil, nil, content)}
 	p.root.Refresh()
 	if g.Name == "" {
 		a.win.Canvas().Focus(name)

@@ -376,6 +376,7 @@ type clabel struct {
 	size       float32
 	HideCut    bool
 	Natural    bool
+	Center     bool
 	TrailAlign bool
 }
 
@@ -455,6 +456,8 @@ func (r *clabelRenderer) Layout(s fyne.Size) {
 	x := float32(0)
 	if l.TrailAlign {
 		x = s.Width - ts.Width
+	} else if l.Center {
+		x = (s.Width - ts.Width) / 2
 	}
 	l.text.Move(fyne.NewPos(x, (s.Height-ts.Height)/2))
 	l.text.Resize(fyne.NewSize(ts.Width, ts.Height))

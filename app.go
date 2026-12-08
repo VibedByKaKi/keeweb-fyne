@@ -84,8 +84,8 @@ func (a *App) build() fyne.CanvasObject {
 	a.settings = newSettingsView(a)
 	a.group = newGroupPanel(a)
 
-	a.main = container.New(&paneLayout{a: a}, a.menu.root, widget.NewSeparator(), a.list.root, widget.NewSeparator(), a.det.root)
-	a.body = container.NewStack(a.openScreen.root, a.main, a.settings.root, a.group.root)
+	a.main = container.New(&paneLayout{a: a}, a.menu.root, widget.NewSeparator(), a.list.root, widget.NewSeparator(), a.det.root, a.group.root)
+	a.body = container.NewStack(a.openScreen.root, a.main, a.settings.root)
 	a.bg = canvas.NewRectangle(theme.Color(theme.ColorNameBackground))
 	a.refreshAll()
 	go func() {
@@ -118,23 +118,15 @@ func (a *App) updateScreens() {
 	case a.panel == "settings":
 		a.openScreen.root.Hide()
 		a.main.Hide()
-		a.group.root.Hide()
 		a.settings.root.Show()
-	case a.panel == "group" && a.group.g != nil:
-		a.openScreen.root.Hide()
-		a.main.Hide()
-		a.settings.root.Hide()
-		a.group.root.Show()
 	case !a.hasVaults():
 		a.openScreen.root.Show()
 		a.main.Hide()
 		a.settings.root.Hide()
-		a.group.root.Hide()
 	default:
 		a.openScreen.root.Hide()
 		a.main.Show()
 		a.settings.root.Hide()
-		a.group.root.Hide()
 	}
 	a.main.Refresh()
 	a.body.Refresh()
@@ -432,6 +424,9 @@ func (a *App) selectEntry(e *Entry) {
 }
 
 func (a *App) setFilter(f Filter) {
+	if a.panel == "group" {
+		a.panel = ""
+	}
 	a.filter = f
 	a.showMenu = false
 	a.selected = nil
@@ -448,11 +443,37 @@ type paneLayout struct{ a *App }
 func (l *paneLayout) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(240, 200) }
 
 func (l *paneLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
-	menu, sep1, list, sep2, det := objs[0], objs[1], objs[2], objs[3], objs[4]
+	menu, sep1, list, sep2, det, grp := objs[0], objs[1], objs[2], objs[3], objs[4], objs[5]
 	place := func(o fyne.CanvasObject, x, w float32) {
 		o.Move(fyne.NewPos(x, 0))
 		o.Resize(fyne.NewSize(w, size.Height))
 	}
+	// The group page takes the place of the list and the details, and the menu stays, as it does in KeeWeb.
+	if l.a.panel == "group" && l.a.group.g != nil {
+		setVisible(grp, true)
+		setVisible(list, false)
+		setVisible(sep2, false)
+		setVisible(det, false)
+		if size.Width <= mobileWidth {
+			setVisible(menu, l.a.showMenu)
+			setVisible(sep1, l.a.showMenu)
+			if l.a.showMenu {
+				place(menu, 0, menuWidth)
+				place(sep1, menuWidth, 1)
+				place(grp, menuWidth+1, size.Width-menuWidth-1)
+			} else {
+				place(grp, 0, size.Width)
+			}
+			return
+		}
+		setVisible(menu, true)
+		setVisible(sep1, true)
+		place(menu, 0, menuWidth)
+		place(sep1, menuWidth, 1)
+		place(grp, menuWidth+1, size.Width-menuWidth-1)
+		return
+	}
+	setVisible(grp, false)
 	if size.Width <= mobileWidth {
 		details := l.a.showDetails && l.a.selected != nil
 		menuOn := l.a.showMenu && !details

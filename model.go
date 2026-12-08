@@ -645,11 +645,11 @@ type SortOption struct {
 }
 
 var sortOptions = []SortOption{
-	{"title", "Title (A - Z)"}, {"-title", "Title (Z - A)"},
-	{"website", "Website (A - Z)"}, {"-website", "Website (Z - A)"},
-	{"user", "User (A - Z)"}, {"-user", "User (Z - A)"},
-	{"created", "Created (Older)"}, {"-created", "Created (Newer)"},
-	{"updated", "Updated (Older)"}, {"-updated", "Updated (Newer)"},
+	{"title", "Title A → Z"}, {"-title", "Title Z → A"},
+	{"website", "Website A → Z"}, {"-website", "Website Z → A"},
+	{"user", "User A → Z"}, {"-user", "User Z → A"},
+	{"created", "Created Old → New"}, {"-created", "Created New → Old"},
+	{"updated", "Updated Old → New"}, {"-updated", "Updated New → Old"},
 	{"-attachments", "Attachments"}, {"-rank", "Auto"},
 }
 
