@@ -157,26 +157,39 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	header := container.New(&rowLayout{Gap: 0, Stretch: 1}, colorBtn, titleBox, iconBtn)
 
 	// Fields.
-	fields := container.NewVBox()
-	fields.Add(d.textField(e, "User", e.User, false, false, func(v string) { e.User = v }, "UserName"))
-	fields.Add(d.passwordField(e))
-	fields.Add(d.textField(e, "Website", e.URL, false, false, func(v string) { e.URL = v }, "URL"))
-	fields.Add(d.textField(e, "Notes", e.Notes, true, false, func(v string) { e.Notes = v }, "Notes"))
-	fields.Add(d.textField(e, "Tags", strings.Join(e.Tags, ", "), false, false, func(v string) { e.Tags = splitTags(v) }, "Tags"))
-	fields.Add(d.expiresField(e))
+	gap := float32(6)
+	if a.isMobile() {
+		gap = 0
+	}
+	fields := container.New(layout.NewCustomPaddedVBoxLayout(gap))
+	rows := func(box *fyne.Container, o fyne.CanvasObject) {
+		if a.isMobile() {
+			o = container.New(layout.NewCustomPaddedVBoxLayout(0), o, widget.NewSeparator())
+		}
+		box.Add(o)
+	}
+	rows(fields, d.textField(e, "User", e.User, false, false, func(v string) { e.User = v }, "UserName"))
+	rows(fields, d.passwordField(e))
+	rows(fields, d.textField(e, "Website", e.URL, false, false, func(v string) { e.URL = v }, "URL"))
+	rows(fields, d.textField(e, "Notes", e.Notes, true, false, func(v string) { e.Notes = v }, "Notes"))
+	rows(fields, d.textField(e, "Tags", strings.Join(e.Tags, ", "), false, false, func(v string) { e.Tags = splitTags(v) }, "Tags"))
+	rows(fields, d.expiresField(e))
 	for i := range e.Custom {
 		i := i
-		fields.Add(d.customField(e, i))
+		rows(fields, d.customField(e, i))
 	}
-	fields.Add(d.addField(e))
+	rows(fields, d.addField(e))
 
-	aside := container.NewVBox(
+	aside := container.New(layout.NewCustomPaddedVBoxLayout(gap))
+	for _, o := range []fyne.CanvasObject{
 		d.readOnly("File", e.Vault.Name),
 		d.readOnly("Group", e.Group.Name),
 		d.readOnly("Created", fmtTime(e.Created)),
 		d.readOnly("Updated", fmtTime(e.Updated)),
 		d.historyRow(e),
-	)
+	} {
+		rows(aside, o)
+	}
 	body := container.NewVScroll(container.New(bodyLayout{}, fields, aside))
 
 	// Bottom row: delete and attachments.
@@ -410,9 +423,6 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 		right = container.NewBorder(nil, nil, nil, edit, box)
 	}
 	field := container.New(fieldLayout{}, d.label(label, func() string { return currentValue(e, key, value) }), right)
-	if d.a.isMobile() {
-		return container.NewVBox(field, widget.NewSeparator())
-	}
 	return field
 }
 
