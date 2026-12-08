@@ -56,8 +56,22 @@ func (a *App) showDropdown(anchor fyne.CanvasObject, rows []popupRow) {
 	content := container.NewStack(canvas.NewRectangle(theme.Color(theme.ColorNameMenuBackground)), container.New(layout.NewCustomPaddedLayout(6, 6, 6, 6), box))
 	pop = widget.NewPopUp(content, a.win.Canvas())
 	min := content.MinSize()
-	if min.Width < 240 {
-		pop.Resize(fyne.NewSize(240, min.Height))
+	w := fyne.Max(240, min.Width)
+	size := a.win.Canvas().Size()
+	if w > size.Width-8 {
+		w = size.Width - 8
 	}
-	pop.ShowAtRelativePosition(fyne.NewPos(0, anchor.Size().Height+4), anchor)
+	pop.Resize(fyne.NewSize(w, min.Height))
+	// Under the anchor, with the right edges aligned when it would run over the edge of the window.
+	ap := fyne.CurrentApp().Driver().AbsolutePositionForObject(anchor)
+	x := ap.X
+	if x+w > size.Width-4 {
+		x = ap.X + anchor.Size().Width - w
+	}
+	x = fyne.Max(4, fyne.Min(x, size.Width-w-4))
+	y := ap.Y + anchor.Size().Height + 4
+	if y+min.Height > size.Height-4 {
+		y = fyne.Max(4, size.Height-min.Height-4)
+	}
+	pop.ShowAtPosition(fyne.NewPos(x, y))
 }

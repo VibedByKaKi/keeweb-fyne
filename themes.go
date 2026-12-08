@@ -124,6 +124,9 @@ func lightness(c color.NRGBA) float64 {
 // ColorNameMenuSelected is the highlight of the active menu item, which KeeWeb draws in another color than the list.
 const ColorNameMenuSelected fyne.ThemeColorName = "keewebMenuSelected"
 
+// ColorNameListSelected is the highlight of the selected entry in the list, with text in ForegroundOnPrimary.
+const ColorNameListSelected fyne.ThemeColorName = "keewebListSelected"
+
 // appTheme is the default Fyne theme with the colors of a KeeWeb theme. With no fixed theme it follows the system,
 // the way the default of KeeWeb does: its Dark theme in the dark variant and its Light theme in the light one.
 type appTheme struct {
@@ -168,6 +171,8 @@ func (t *appTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color
 		return mix(p.Action, p.Background, 40)
 	case ColorNameMenuSelected:
 		return p.SelectedOnSecondary
+	case ColorNameListSelected:
+		return p.Selected
 	case theme.ColorNameHover:
 		return p.Hover
 	case theme.ColorNameButton:

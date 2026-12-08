@@ -375,6 +375,7 @@ type clabel struct {
 	colorName  fyne.ThemeColorName
 	size       float32
 	HideCut    bool
+	Suppress   func() bool
 	Natural    bool
 	Center     bool
 	TrailAlign bool
@@ -431,6 +432,9 @@ func (r *clabelRenderer) MinSize() fyne.Size {
 
 func (r *clabelRenderer) fit(width float32) string {
 	l := r.l
+	if l.Suppress != nil && l.Suppress() {
+		return ""
+	}
 	size, style := l.textSize(), l.text.TextStyle
 	if fyne.MeasureText(l.full, size, style).Width <= width {
 		return l.full

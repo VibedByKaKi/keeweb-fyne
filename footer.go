@@ -42,7 +42,7 @@ func (f *footerView) refresh() {
 	f.bg.FillColor = theme.Color(theme.ColorNameHeaderBackground)
 	f.bg.Refresh()
 
-	open := newTapRow(container.New(&rowLayout{Gap: 6, Stretch: 1}, widget.NewIcon(theme.ContentAddIcon()), openLabel()), func() {
+	open := newTapRow(container.New(&rowLayout{Gap: 6, Stretch: 1}, widget.NewIcon(theme.ContentAddIcon()), openLabel(a)), func() {
 		if a.hasVaults() && a.openScreen.root.Visible() {
 			a.updateScreens()
 			return
@@ -127,8 +127,9 @@ func (a *App) confirmClose(v *Vault) {
 	d.Show()
 }
 
-func openLabel() fyne.CanvasObject {
+func openLabel(a *App) fyne.CanvasObject {
 	l := newCLabel("Open / New", theme.ColorNamePlaceHolder)
 	l.HideCut = true
+	l.Suppress = a.isMobile // KeeWeb shows only the plus on a phone
 	return l
 }

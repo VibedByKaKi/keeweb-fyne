@@ -57,9 +57,13 @@ func (l rowHeight) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 
 func (r *entryRow) set(e *Entry) {
 	if r.app != nil && r.app.selected == e && !r.app.isMobile() {
-		r.bg.FillColor = theme.Color(theme.ColorNameSelection)
+		r.bg.FillColor = theme.Color(ColorNameListSelected)
+		r.title.SetColorName(theme.ColorNameForegroundOnPrimary)
+		r.descr.SetColorName(theme.ColorNameForegroundOnPrimary)
 	} else {
 		r.bg.FillColor = color.Transparent
+		r.title.SetColorName(theme.ColorNameForeground)
+		r.descr.SetColorName(theme.ColorNamePlaceHolder)
 	}
 	r.bg.Refresh()
 	r.icon.SetResource(entryIconRes(e.IconID, e.Color))

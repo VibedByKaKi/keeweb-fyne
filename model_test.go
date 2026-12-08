@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -282,5 +283,49 @@ func TestEmptyTimesOpen(t *testing.T) {
 		if err := tw.UnmarshalText([]byte(in)); err != nil {
 			t.Errorf("time %q: %v", in, err)
 		}
+	}
+}
+
+// testdata/keepassxc.kdbx was made with KeePassXC 2.7.12: nested groups, notes and an attachment.
+func TestOpenKeePassXCFile(t *testing.T) {
+	data, err := os.ReadFile("testdata/keepassxc.kdbx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(v *Vault) {
+		t.Helper()
+		e := entryByTitle(v, "Example")
+		if e == nil || e.User != "bob" || e.Password != "secret1" || e.URL != "https://example.com" {
+			t.Fatalf("Example is wrong: %+v", e)
+		}
+		if e.Notes != "multi\nline" {
+			t.Errorf("notes are %q", e.Notes)
+		}
+		if len(e.Attach) != 1 || e.Attach[0].Name != "att.txt" || strings.TrimSpace(string(e.Attach[0].Data)) != "attached text" {
+			t.Errorf("attachments are %+v", e.Attach)
+		}
+		if d := entryByTitle(v, "Deep"); d == nil || d.Group.Name != "Sub" || d.Group.Parent.Name != "Work" {
+			t.Errorf("Deep is in the wrong group")
+		}
+		if entryByTitle(v, "NoPass") == nil {
+			t.Error("NoPass is missing")
+		}
+	}
+	v, err := OpenVault("keepassxc", "", data, "pw123", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(v)
+	out, err := v.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := OpenVault("keepassxc", "", out, "pw123", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(w)
+	if _, err := OpenVault("keepassxc", "", data, "wrong", nil); err == nil {
+		t.Error("a wrong password must fail")
 	}
 }
