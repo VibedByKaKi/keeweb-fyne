@@ -164,7 +164,7 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	fields := container.New(layout.NewCustomPaddedVBoxLayout(gap))
 	rows := func(box *fyne.Container, o fyne.CanvasObject) {
 		if a.isMobile() {
-			o = container.New(layout.NewCustomPaddedVBoxLayout(0), o, widget.NewSeparator())
+			o = container.New(layout.NewCustomPaddedVBoxLayout(0), container.New(&middleLayout{H: 34}, o), widget.NewSeparator())
 		}
 		box.Add(o)
 	}
@@ -326,7 +326,7 @@ func (d *detailsView) label(text string, copyValue func() string) fyne.CanvasObj
 }
 
 func (d *detailsView) readOnly(label, value string) fyne.CanvasObject {
-	v := newCLabel(value, theme.ColorNameForeground)
+	v := newCLabel(value, theme.ColorNamePlaceHolder)
 	return container.New(fieldLayout{}, d.label(label, func() string { return value }), container.New(layout.NewCustomPaddedLayout(0, 0, 2, 0), v))
 }
 
@@ -682,4 +682,21 @@ func (d *detailsView) otpField(spec string) fyne.CanvasObject {
 		c, _ := totpCode(spec, time.Now())
 		return c
 	}), container.New(layout.NewCustomPaddedLayout(0, 0, 2, 0), v))
+}
+
+// middleLayout gives its child at least H of height and centers it, like the 35 px field rows of KeeWeb on a phone.
+type middleLayout struct{ H float32 }
+
+func (l *middleLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	ms := objs[0].MinSize()
+	if ms.Height < l.H {
+		ms.Height = l.H
+	}
+	return ms
+}
+
+func (l *middleLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	h := objs[0].MinSize().Height
+	objs[0].Move(fyne.NewPos(0, (size.Height-h)/2))
+	objs[0].Resize(fyne.NewSize(size.Width, h))
 }
