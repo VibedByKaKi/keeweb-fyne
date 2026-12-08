@@ -32,6 +32,7 @@ type tapRow struct {
 	OnTap     func()
 	OnSecond  func(pos fyne.Position)
 	OnHover   func(in bool)
+	OnDouble  func()
 	Selected  bool
 	Pad       fyne.Size
 	MinHeight float32
@@ -51,6 +52,12 @@ func (r *tapRow) CreateRenderer() fyne.WidgetRenderer { return &tapRowRenderer{r
 func (r *tapRow) Tapped(*fyne.PointEvent) {
 	if r.OnTap != nil {
 		r.OnTap()
+	}
+}
+
+func (r *tapRow) DoubleTapped(*fyne.PointEvent) {
+	if r.OnDouble != nil {
+		r.OnDouble()
 	}
 }
 

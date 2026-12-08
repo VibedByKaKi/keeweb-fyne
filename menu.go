@@ -113,12 +113,21 @@ func (m *menuView) addGroup(box *fyne.Container, g *Group, depth int) {
 	row := m.item(icon, g.Name, sel, float32(depth)*12, func() {
 		a.setFilter(Filter{Kind: filterGroup, Group: g, Vault: g.Vault})
 	})
+	row.OnDouble = func() {
+		if len(g.Groups) > 0 {
+			g.Expanded = !g.Expanded
+			m.refresh()
+		}
+	}
 	if sel {
 		cog := newIconButton(theme.SettingsIcon(), nil)
 		cog.OnTap = func() { m.groupMenu(g, cog) }
 		row.content = container.NewBorder(nil, nil, nil, cog, row.content)
 	}
 	box.Add(inset(row))
+	if !g.Expanded {
+		return
+	}
 	for _, c := range g.Groups {
 		m.addGroup(box, c, depth+1)
 	}

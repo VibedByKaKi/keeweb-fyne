@@ -235,3 +235,20 @@ func TestDeleteFlow(t *testing.T) {
 		}
 	}
 }
+
+func TestDemoGroupsAreExpanded(t *testing.T) {
+	v, err := OpenDemo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var walk func(g *Group)
+	walk = func(g *Group) {
+		if len(g.Groups) > 0 && !g.Expanded && !g.Trash {
+			t.Errorf("group %q is collapsed in the file, KeeWeb shows the demo expanded", g.Name)
+		}
+		for _, c := range g.Groups {
+			walk(c)
+		}
+	}
+	walk(v.Root)
+}
