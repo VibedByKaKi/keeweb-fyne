@@ -361,6 +361,8 @@ func (a *App) installShortcuts() {
 		a.win.Canvas().AddShortcut(&desktop.CustomShortcut{KeyName: name, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) { fn() })
 	}
 	add(fyne.KeyS, func() {
+		// Leaving a field commits what was typed in it, then the file is saved.
+		a.win.Canvas().Unfocus()
 		if v := a.activeVault(); v != nil {
 			a.save(v, false)
 		}
