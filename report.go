@@ -30,5 +30,18 @@ func layoutReport(a *App) map[string]any {
 	if a.selected != nil {
 		out["selected"] = a.selected.Title
 	}
+	var titles []string
+	users := map[string]string{}
+	for _, e := range a.list.entries {
+		titles = append(titles, e.Title)
+		users[e.Title] = e.User
+	}
+	out["titles"] = titles
+	out["users"] = users
+	var files []map[string]any
+	for _, v := range a.vaults {
+		files = append(files, map[string]any{"name": v.Name, "modified": v.Modified, "syncing": v.syncing, "remote": v.Remote != nil, "rev": v.Rev})
+	}
+	out["files"] = files
 	return out
 }
