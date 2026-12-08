@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func titles(v *Vault) map[string]string {
@@ -251,4 +252,12 @@ func TestDemoGroupsAreExpanded(t *testing.T) {
 		}
 	}
 	walk(v.Root)
+}
+
+func TestTOTP(t *testing.T) {
+	// RFC 6238 test vector: the secret "12345678901234567890" at 59 seconds gives 94287082 with 8 digits.
+	code, err := totpCode("otpauth://totp/x?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=8", time.Unix(59, 0))
+	if err != nil || code != "94287082" {
+		t.Fatalf("got %q, %v", code, err)
+	}
 }

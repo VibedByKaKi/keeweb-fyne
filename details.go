@@ -178,6 +178,12 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 		i := i
 		rows(fields, d.customField(e, i))
 	}
+	for _, f := range e.Custom {
+		if strings.EqualFold(f.Key, "otp") || f.Key == "TOTP Seed" {
+			rows(fields, d.otpField(f.Value))
+			break
+		}
+	}
 	rows(fields, d.addField(e))
 
 	aside := container.New(layout.NewCustomPaddedVBoxLayout(gap))
@@ -660,4 +666,20 @@ func (d *detailsView) attachmentMenu(e *Entry, i int) {
 		}),
 	}
 	widget.ShowPopUpMenuAtPosition(fyne.NewMenu("", items...), d.a.win.Canvas(), fyne.NewPos(d.root.Position().X+40, d.root.Size().Height-60))
+}
+
+// otpField shows the current one-time code. Clicking the name copies it, like the other fields.
+func (d *detailsView) otpField(spec string) fyne.CanvasObject {
+	code := func() string {
+		c, err := totpCode(spec, time.Now())
+		if err != nil {
+			return "invalid"
+		}
+		return c[:len(c)/2] + " " + c[len(c)/2:]
+	}
+	v := newCLabel(code(), theme.ColorNameForeground)
+	return container.New(fieldLayout{}, d.label("One-time code", func() string {
+		c, _ := totpCode(spec, time.Now())
+		return c
+	}), container.New(layout.NewCustomPaddedLayout(0, 0, 2, 0), v))
 }
