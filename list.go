@@ -97,6 +97,7 @@ type listView struct {
 func newListView(a *App) *listView {
 	l := &listView{a: a}
 	l.search = newBlurEntry()
+	l.search.OnSubmitted = func(string) { a.win.Canvas().Unfocus() }
 	l.search.OnChanged = func(s string) {
 		a.query = s
 		if s == "" {

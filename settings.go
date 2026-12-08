@@ -117,8 +117,11 @@ func (s *settingsView) refresh() {
 	}
 	head := newCLabel(title, theme.ColorNameForeground)
 	head.SetSize(2.0)
+	head.Natural = true
 	head.SetStyle(fyne.TextStyle{Bold: true})
-	back := newTapRow(container.NewHBox(newCLabel("return to app", theme.ColorNameForeground), widget.NewIcon(iconBackCircle)), func() { a.toggleSettings() })
+	ret := newCLabel("return to app", theme.ColorNameForeground)
+	ret.Natural = true
+	back := newTapRow(container.NewHBox(ret, widget.NewIcon(iconBackCircle)), func() { a.toggleSettings() })
 	back.Pad = fyne.NewSize(4, 2)
 	headRow := container.NewBorder(nil, nil, container.NewHBox(sized(32, 32, widget.NewIcon(icon)), head), back)
 	pageBox := container.NewVBox(container.New(layout.NewCustomPaddedLayout(10, 6, 0, 0), headRow), body)

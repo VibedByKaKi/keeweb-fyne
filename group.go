@@ -111,6 +111,7 @@ func (p *groupPanel) refresh() {
 	title := newCLabel("Group", theme.ColorNameForeground)
 	title.SetSize(2.0)
 	title.SetStyle(fyne.TextStyle{Bold: true})
+	title.Natural = true
 	head := container.NewBorder(nil, nil, title, back, nil)
 	bold := func(s string) fyne.CanvasObject {
 		return widget.NewLabelWithStyle(s, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
