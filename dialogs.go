@@ -24,7 +24,7 @@ func newConfirm(title, body, confirm string, ok func(), a *App) dialog.Dialog {
 
 // promptText asks for one line of text.
 func (a *App) promptText(title, label, initial string, done func(string)) {
-	e := widget.NewEntry()
+	e := newBlurEntry()
 	e.SetText(initial)
 	e.PlaceHolder = label
 	d := dialog.NewCustomConfirm(title, "OK", "Cancel", container.NewVBox(widget.NewLabel(label), e), func(ok bool) {

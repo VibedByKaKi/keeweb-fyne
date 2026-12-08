@@ -11,13 +11,13 @@ import (
 
 // askWebDAV shows the address, user and password fields that KeeWeb asks for in More, WebDAV.
 func (a *App) askWebDAV(title, confirm string, initial WebDAV, done func(WebDAV)) {
-	urlEntry := widget.NewEntry()
+	urlEntry := newBlurEntry()
 	urlEntry.SetPlaceHolder("https://server/path/file.kdbx")
 	urlEntry.SetText(initial.URL)
-	user := widget.NewEntry()
+	user := newBlurEntry()
 	user.SetPlaceHolder("no user")
 	user.SetText(initial.User)
-	pass := widget.NewPasswordEntry()
+	pass := newBlurPassword()
 	pass.SetPlaceHolder("no password")
 	pass.SetText(initial.Password)
 	form := []*widget.FormItem{

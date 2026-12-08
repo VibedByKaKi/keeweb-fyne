@@ -68,6 +68,7 @@ func newApp(fa fyne.App, win fyne.Window) *App {
 	if s := fa.Preferences().String("sort"); s != "" {
 		a.sortBy = s
 	}
+	editBarHook = a.showEditBar
 	return a
 }
 

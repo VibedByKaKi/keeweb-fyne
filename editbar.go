@@ -15,7 +15,7 @@ import (
 // the cursor moves. It is a popup, because a tap on a normal button would take the focus away from the field.
 // Phones only. The returned function hides it.
 func (a *App) showEditBar(e *blurEntry) func() {
-	if !a.isMobile() {
+	if !a.isMobile() && !fyne.CurrentDevice().IsMobile() {
 		return func() {}
 	}
 	clip := a.fa.Clipboard()
@@ -61,7 +61,11 @@ func (a *App) showEditBar(e *blurEntry) func() {
 	if x < 4 {
 		x = 4
 	}
-	pop.ShowAtPosition(fyne.NewPos(x, pos.Y+e.MinSize().Height+2))
+	y := pos.Y + e.Size().Height + 2
+	if h := a.win.Canvas().Size().Height; y+pop.MinSize().Height > h {
+		y = pos.Y - pop.MinSize().Height - 2
+	}
+	pop.ShowAtPosition(fyne.NewPos(x, y))
 	return func() {
 		if shifted {
 			e.KeyUp(&fyne.KeyEvent{Name: desktop.KeyShiftLeft})

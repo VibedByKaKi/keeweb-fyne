@@ -305,9 +305,9 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 	if v == nil {
 		return widget.NewLabel("File is not open")
 	}
-	nameEntry := widget.NewEntry()
+	nameEntry := newBlurEntry()
 	nameEntry.SetText(v.Name)
-	pass := widget.NewPasswordEntry()
+	pass := newBlurPassword()
 	pass.SetPlaceHolder("new master password")
 	apply := widget.NewButton("Apply", func() {
 		changed := false

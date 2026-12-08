@@ -233,7 +233,18 @@ func (r *iconButtonRenderer) Destroy() {}
 // blurEntry is an entry that reports when it loses focus.
 type blurEntry struct {
 	widget.Entry
-	OnBlur func()
+	OnBlur  func()
+	hideBar func()
+}
+
+// editBarHook shows the phone edit bar for an entry and returns the function that hides it. The app sets it.
+var editBarHook func(*blurEntry) func()
+
+func (e *blurEntry) FocusGained() {
+	e.Entry.FocusGained()
+	if editBarHook != nil && e.hideBar == nil {
+		e.hideBar = editBarHook(e)
+	}
 }
 
 func newBlurEntry() *blurEntry {
@@ -259,6 +270,10 @@ func (e *blurEntry) TypedShortcut(s fyne.Shortcut) {
 
 func (e *blurEntry) FocusLost() {
 	e.Entry.FocusLost()
+	if e.hideBar != nil {
+		e.hideBar()
+		e.hideBar = nil
+	}
 	if e.OnBlur != nil {
 		e.OnBlur()
 	}

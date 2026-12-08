@@ -365,7 +365,6 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		row.MinHeight = container.NewThemeOverride(editor, compactTheme{}).MinSize().Height
 	}
 	var cur = text
-	hideBar := func() {}
 	commit := func() {
 		if editor.Hidden {
 			return
@@ -382,8 +381,6 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		setDisplay(shown())
 		editor.Hide()
 		row.Show()
-		hideBar()
-		hideBar = func() {}
 		if editing != nil {
 			editing(false)
 		}
@@ -403,7 +400,6 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		row.Hide()
 		editor.Show()
 		d.a.win.Canvas().Focus(editor)
-		hideBar = d.a.showEditBar(editor)
 		if editing != nil {
 			editing(true)
 		}
