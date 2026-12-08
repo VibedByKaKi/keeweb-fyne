@@ -82,7 +82,7 @@ func (openLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 		wd := ms.Width
 		if i == len(objs)-1 {
 			// The password area is 486 wide, or as wide as the window allows.
-			wd = 486
+			wd = 540
 		}
 		if wd > size.Width-24 {
 			wd = size.Width - 24
@@ -400,7 +400,7 @@ func (b bigText) Font(s fyne.TextStyle) fyne.Resource     { return b.cur().Font(
 func (b bigText) Icon(n fyne.ThemeIconName) fyne.Resource { return b.cur().Icon(n) }
 func (b bigText) Size(n fyne.ThemeSizeName) float32 {
 	if n == theme.SizeNameText {
-		return 22
+		return 20
 	}
 	return b.cur().Size(n)
 }

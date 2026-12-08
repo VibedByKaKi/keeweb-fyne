@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image/color"
 	"net/url"
 	"strings"
 	"time"
@@ -338,7 +339,7 @@ func (d *detailsView) readOnly(label, value string) fyne.CanvasObject {
 }
 
 // valueBox builds the display/editor pair of an editable field.
-func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, shown func() string, set func(string), after func(), editing func(bool)) (fyne.CanvasObject, func()) {
+func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, shown func() string, set func(string), after func(), editing func(bool)) (fyne.CanvasObject, func(), *tapRow) {
 	var displayObj fyne.CanvasObject
 	var setDisplay func(string)
 	lb := widget.NewLabel(shown())
@@ -361,6 +362,7 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 	// The row is as high as the editor, so clicking a field does not move the fields below it.
 	row.MinHeight = editor.MinSize().Height
 	var cur = text
+	hideBar := func() {}
 	commit := func() {
 		if editor.Hidden {
 			return
@@ -377,6 +379,8 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		setDisplay(shown())
 		editor.Hide()
 		row.Show()
+		hideBar()
+		hideBar = func() {}
 		if editing != nil {
 			editing(false)
 		}
@@ -396,12 +400,13 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		row.Hide()
 		editor.Show()
 		d.a.win.Canvas().Focus(editor)
+		hideBar = d.a.showEditBar(editor)
 		if editing != nil {
 			editing(true)
 		}
 	}
 	row.OnTap = start
-	return container.NewStack(row, editor), start
+	return container.NewThemeOverride(container.NewStack(row, editor), compactTheme{}), start, row
 }
 
 func (d *detailsView) textField(e *Entry, label, value string, multiline, password bool, set func(string), key string) fyne.CanvasObject {
@@ -412,7 +417,7 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 		}
 		return v
 	}
-	box, start := d.valueBox(e, value, multiline, password, shown, set, func() {
+	box, start, valueRow := d.valueBox(e, value, multiline, password, shown, set, func() {
 		if key == "Tags" {
 			d.a.menu.refresh()
 		}
@@ -420,12 +425,12 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 	var right fyne.CanvasObject = box
 	if key == "URL" {
 		// Like KeeWeb, a click on the address opens it and a click on the empty part of the row edits it.
-		if link, ok := box.(*fyne.Container).Objects[0].(*tapRow); ok {
+		if link := valueRow; link != nil {
 			link.Link = func() (string, float32) {
 				if e.URL == "" {
 					return "", 0
 				}
-				return addScheme(e.URL), link.Pad.Width*2 + 2*theme.InnerPadding() + fyne.MeasureText(displayURL(e.URL), theme.TextSize(), fyne.TextStyle{}).Width
+				return addScheme(e.URL), link.Pad.Width*2 + 6 + fyne.MeasureText(displayURL(e.URL), theme.TextSize(), fyne.TextStyle{}).Width
 			}
 			link.OnTapAt = func(pos fyne.Position) {
 				text := fyne.MeasureText(displayURL(e.URL), theme.TextSize(), fyne.TextStyle{}).Width
@@ -481,7 +486,7 @@ func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
 	gen := newIconButton(iconBolt, nil)
 	gen.Pad = 2
 	gen.Hide()
-	box, _ := d.valueBox(e, e.Password, false, true, shown, func(v string) { e.Password = v }, nil, func(on bool) {
+	box, _, _ := d.valueBox(e, e.Password, false, true, shown, func(v string) { e.Password = v }, nil, func(on bool) {
 		if on {
 			gen.Show()
 		} else {
@@ -526,7 +531,7 @@ func (d *detailsView) expiresField(e *Entry) fyne.CanvasObject {
 	if e.Expires {
 		initial = e.Expiry.Local().Format("2006-01-02")
 	}
-	box, _ := d.valueBox(e, initial, false, false, shown, set, func() { d.show(e) }, nil)
+	box, _, _ := d.valueBox(e, initial, false, false, shown, set, func() { d.show(e) }, nil)
 	return container.New(fieldLayout{}, d.label("Expires", func() string { return shown() }), box)
 }
 
@@ -538,7 +543,7 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 		}
 		return e.Custom[i].Value
 	}
-	box, _ := d.valueBox(e, f.Value, false, f.Protected, shown, func(v string) { e.Custom[i].Value = v }, nil, nil)
+	box, _, _ := d.valueBox(e, f.Value, false, f.Protected, shown, func(v string) { e.Custom[i].Value = v }, nil, nil)
 	return container.New(fieldLayout{}, d.label(f.Key, func() string { return e.Custom[i].Value }), box)
 }
 
@@ -714,4 +719,21 @@ func (l *middleLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	h := objs[0].MinSize().Height
 	objs[0].Move(fyne.NewPos(0, (size.Height-h)/2))
 	objs[0].Resize(fyne.NewSize(size.Width, h))
+}
+
+// compactTheme gives the fields the thin padding of the KeeWeb fields.
+type compactTheme struct{}
+
+func (compactTheme) cur() fyne.Theme { return fyne.CurrentApp().Settings().Theme() }
+
+func (c compactTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
+	return c.cur().Color(n, v)
+}
+func (c compactTheme) Font(s fyne.TextStyle) fyne.Resource     { return c.cur().Font(s) }
+func (c compactTheme) Icon(n fyne.ThemeIconName) fyne.Resource { return c.cur().Icon(n) }
+func (c compactTheme) Size(n fyne.ThemeSizeName) float32 {
+	if n == theme.SizeNameInnerPadding {
+		return 3
+	}
+	return c.cur().Size(n)
 }

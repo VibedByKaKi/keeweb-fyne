@@ -42,6 +42,8 @@ func collectLinks(o fyne.CanvasObject, out *[]linkBox) {
 		}
 	case *container.Scroll:
 		collectLinks(v.Content, out)
+	case *container.ThemeOverride:
+		collectLinks(v.Content, out)
 	}
 }
 
