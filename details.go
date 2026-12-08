@@ -388,22 +388,32 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 		}
 		return v
 	}
-	box, _ := d.valueBox(e, value, multiline, password, shown, set, func() {
+	box, start := d.valueBox(e, value, multiline, password, shown, set, func() {
 		if key == "Tags" {
 			d.a.menu.refresh()
 		}
 	}, nil)
 	var right fyne.CanvasObject = box
 	if key == "URL" {
-		open := newIconButton(theme.MailForwardIcon(), func() {
-			if u, err := url.Parse(addScheme(e.URL)); err == nil && e.URL != "" {
-				_ = d.a.fa.OpenURL(u)
+		// Like KeeWeb, a click on the address opens it. The pencil edits it.
+		if link, ok := box.(*fyne.Container).Objects[0].(*tapRow); ok {
+			link.OnTap = func() {
+				if u, err := url.Parse(addScheme(e.URL)); err == nil && e.URL != "" {
+					_ = d.a.fa.OpenURL(u)
+				} else {
+					start()
+				}
 			}
-		})
-		open.Pad = 2
-		right = container.NewBorder(nil, nil, nil, open, box)
+		}
+		edit := newIconButton(theme.DocumentCreateIcon(), start)
+		edit.Pad = 2
+		right = container.NewBorder(nil, nil, nil, edit, box)
 	}
-	return container.New(fieldLayout{}, d.label(label, func() string { return currentValue(e, key, value) }), right)
+	field := container.New(fieldLayout{}, d.label(label, func() string { return currentValue(e, key, value) }), right)
+	if d.a.isMobile() {
+		return container.NewVBox(field, widget.NewSeparator())
+	}
+	return field
 }
 
 // displayURL drops the scheme, like the Website field of KeeWeb.
