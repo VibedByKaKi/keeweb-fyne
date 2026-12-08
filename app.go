@@ -194,7 +194,7 @@ func (a *App) showError(title string, err error) {
 	msg.Selectable = true
 	copyBtn := widget.NewButton("Copy", func() { a.fa.Clipboard().SetContent(err.Error()) })
 	scroll := container.NewVScroll(msg)
-	scroll.SetMinSize(fyne.NewSize(280, 90))
+	scroll.SetMinSize(fyne.NewSize(280, 150))
 	d := dialog.NewCustom(title, "OK", container.NewBorder(nil, copyBtn, nil, nil, scroll), a.win)
 	size := a.win.Canvas().Size()
 	d.Resize(fyne.NewSize(fyne.Min(420, size.Width-24), d.MinSize().Height))
