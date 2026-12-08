@@ -1,7 +1,10 @@
 package main
 
 import (
+	"image/color"
+
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
@@ -16,12 +19,15 @@ type entryRow struct {
 	descr *clabel
 	box   *fyne.Container
 	app   *App
+	bg    *canvas.Rectangle
 }
 
 func newEntryRow(a *App) *entryRow {
 	r := &entryRow{icon: widget.NewIcon(entryIconRes(0, "")), title: newCLabel("title", theme.ColorNameForeground), descr: newCLabel("description", theme.ColorNamePlaceHolder)}
 	r.descr.SetSize(0.85)
 	r.app = a
+	r.bg = canvas.NewRectangle(color.Transparent)
+	r.bg.CornerRadius = theme.InputRadiusSize()
 	r.box = container.NewBorder(nil, nil, container.New(layout.NewCustomPaddedLayout(0, 0, 4, 0), sized(20, 20, r.icon)),
 		nil, container.New(layout.NewCustomPaddedLayout(6.3, 6.3, 4, 4), container.New(layout.NewCustomPaddedVBoxLayout(0), r.title, r.descr)))
 	r.ExtendBaseWidget(r)
@@ -29,7 +35,8 @@ func newEntryRow(a *App) *entryRow {
 }
 
 func (r *entryRow) CreateRenderer() fyne.WidgetRenderer {
-	return widget.NewSimpleRenderer(container.New(rowHeight{a: r.app}, r.box))
+	// The highlight of the selected entry is drawn here, with a margin, instead of by the list across the full width.
+	return widget.NewSimpleRenderer(container.NewStack(container.New(layout.NewCustomPaddedLayout(1, 1, 8, 8), r.bg), container.New(rowHeight{a: r.app}, r.box)))
 }
 
 // rowHeight makes the row 48 px high, or 57 px at phone width like KeeWeb.
@@ -49,6 +56,12 @@ func (l rowHeight) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 }
 
 func (r *entryRow) set(e *Entry) {
+	if r.app != nil && r.app.selected == e && !r.app.isMobile() {
+		r.bg.FillColor = theme.Color(theme.ColorNameSelection)
+	} else {
+		r.bg.FillColor = color.Transparent
+	}
+	r.bg.Refresh()
 	r.icon.SetResource(entryIconRes(e.IconID, e.Color))
 	title := e.Title
 	if title == "" {
@@ -134,7 +147,7 @@ func newListView(a *App) *listView {
 		widget.NewLabelWithStyle("add with + button above", fyne.TextAlignCenter, fyne.TextStyle{}),
 	)
 	l.empty = container.NewCenter(empty)
-	l.stack = container.NewStack(l.list, l.empty)
+	l.stack = container.NewStack(container.NewThemeOverride(l.list, noHighlight{}), l.empty)
 	l.root = container.NewBorder(l.header, nil, nil, nil, l.stack)
 	l.buildAdvanced()
 	return l
@@ -357,16 +370,30 @@ func (l *listView) refresh() {
 
 func (l *listView) highlight() {
 	l.silent = true
-	defer func() { l.silent = false }()
 	l.list.UnselectAll()
-	a := l.a
-	if a.selected == nil {
-		return
-	}
-	for i, e := range l.entries {
-		if e == a.selected {
-			l.list.Select(i)
-			return
+	l.silent = false
+	l.list.Refresh()
+	if a := l.a; a.selected != nil {
+		for i, e := range l.entries {
+			if e == a.selected {
+				l.list.ScrollTo(i)
+				return
+			}
 		}
 	}
 }
+
+// noHighlight is the theme of the list. The rows draw their own selection, so the list does not paint its own.
+type noHighlight struct{}
+
+func (noHighlight) cur() fyne.Theme { return fyne.CurrentApp().Settings().Theme() }
+
+func (n noHighlight) Color(name fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
+	if name == theme.ColorNameSelection || name == theme.ColorNameHover || name == theme.ColorNamePressed {
+		return color.Transparent
+	}
+	return n.cur().Color(name, v)
+}
+func (n noHighlight) Font(s fyne.TextStyle) fyne.Resource     { return n.cur().Font(s) }
+func (n noHighlight) Icon(i fyne.ThemeIconName) fyne.Resource { return n.cur().Icon(i) }
+func (n noHighlight) Size(s fyne.ThemeSizeName) float32       { return n.cur().Size(s) }

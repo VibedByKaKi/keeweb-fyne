@@ -360,7 +360,10 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 	}
 	editor.Hide()
 	// The row is as high as the editor, so clicking a field does not move the fields below it.
-	row.MinHeight = editor.MinSize().Height
+	row.MinHeight = container.NewThemeOverride(newBlurEntry(), compactTheme{}).MinSize().Height
+	if multiline {
+		row.MinHeight = container.NewThemeOverride(editor, compactTheme{}).MinSize().Height
+	}
 	var cur = text
 	hideBar := func() {}
 	commit := func() {

@@ -45,3 +45,5 @@ require (
 )
 
 replace github.com/tobischo/gokeepasslib/v3 => ./third_party/gokeepasslib
+
+replace github.com/fyne-io/glfw-js => ./third_party/glfw-js
