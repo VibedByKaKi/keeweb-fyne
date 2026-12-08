@@ -4,6 +4,9 @@ A clone of [KeeWeb](https://github.com/keeweb/keeweb) written in Go with [Fyne](
 
 ## Download
 
+| [![](.github/assets/get-it-on-github.png)](https://github.com/VibedByKaKi/keeweb-fyne/releases/tag/latest) | [![](.github/assets/badge_obtainium.png)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%20%22dev.kaki.keeweb%22%2C%20%22url%22%3A%20%22https%3A%2F%2Fgithub.com%2FVibedByKaKi%2Fkeeweb-fyne%22%2C%20%22author%22%3A%20%22VibedByKaKi%22%2C%20%22name%22%3A%20%22KeeWeb%22%2C%20%22preferredApkIndex%22%3A%200%2C%20%22additionalSettings%22%3A%20%22%7B%5C%22includePrereleases%5C%22%3A%20true%2C%20%5C%22fallbackToOlderReleases%5C%22%3A%20true%2C%20%5C%22apkFilterRegEx%5C%22%3A%20%5C%22.%2A%5C%5C%5C%5C.apk%24%5C%22%2C%20%5C%22releaseTitleAsVersion%5C%22%3A%20true%7D%22%7D) |
+| --- | --- |
+
 The latest build from `main` is on the [`latest` prerelease](https://github.com/VibedByKaKi/keeweb-fyne/releases/tag/latest).
 
 | Platform | Download |

@@ -1,8 +1,6 @@
 package main
 
 import (
-	"time"
-
 	"image/color"
 
 	"fyne.io/fyne/v2"
@@ -136,52 +134,7 @@ func (m *menuView) addGroup(box *fyne.Container, g *Group, depth int) {
 	}
 }
 
-func (m *menuView) groupMenu(g *Group, anchor fyne.CanvasObject) {
-	a := m.a
-	items := []*fyne.MenuItem{
-		fyne.NewMenuItem("Add group", func() {
-			a.promptText("Add group", "Name", "", func(name string) {
-				if name == "" {
-					return
-				}
-				n := g.Vault.AddGroup(g, name)
-				a.setFilter(Filter{Kind: filterGroup, Group: n, Vault: g.Vault})
-				a.foot.refresh()
-			})
-		}),
-		fyne.NewMenuItem("Rename", func() {
-			a.promptText("Rename group", "Name", g.Name, func(name string) {
-				if name == "" {
-					return
-				}
-				g.Name = name
-				g.Modified = time.Now()
-				g.Vault.setModified()
-				if g.Parent == nil {
-					g.Vault.Name = name
-				}
-				a.refreshAll()
-			})
-		}),
-	}
-	if g.Parent != nil {
-		items = append(items, fyne.NewMenuItem("Delete", func() {
-			parent := g.Parent
-			for i, c := range parent.Groups {
-				if c == g {
-					parent.Groups = append(parent.Groups[:i:i], parent.Groups[i+1:]...)
-					break
-				}
-			}
-			moveEntriesToTrash(g)
-			g.Vault.forgetGroupIDs(g)
-			g.Vault.setModified()
-			a.setFilter(Filter{Kind: filterGroup, Group: parent, Vault: parent.Vault})
-			a.foot.refresh()
-		}))
-	}
-	widget.ShowPopUpMenuAtRelativePosition(fyne.NewMenu("", items...), a.win.Canvas(), fyne.NewPos(0, anchor.Size().Height), anchor)
-}
+func (m *menuView) groupMenu(g *Group, anchor fyne.CanvasObject) { m.a.showGroupPanel(g) }
 
 func moveEntriesToTrash(g *Group) {
 	for _, e := range append([]*Entry(nil), g.Entries...) {

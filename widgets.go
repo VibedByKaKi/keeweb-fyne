@@ -40,6 +40,8 @@ type tapRow struct {
 	hovered   bool
 	NoHover   bool
 	SelName   fyne.ThemeColorName
+	// Link, when set, gives the address and the width of a link that this row shows. The web build overlays it.
+	Link func() (string, float32)
 }
 
 func newTapRow(content fyne.CanvasObject, onTap func()) *tapRow {
@@ -152,6 +154,8 @@ type iconButton struct {
 	bg      *canvas.Rectangle
 	W, H    float32
 	IconPx  float32
+	// Selected draws the button with the selection color.
+	Selected bool
 }
 
 func newIconButton(res fyne.Resource, onTap func()) *iconButton {
@@ -211,7 +215,9 @@ func (r *iconButtonRenderer) MinSize() fyne.Size {
 	return fyne.NewSize(w, h)
 }
 func (r *iconButtonRenderer) Refresh() {
-	if r.b.hovered {
+	if r.b.Selected {
+		r.b.bg.FillColor = theme.Color(theme.ColorNameSelection)
+	} else if r.b.hovered {
 		r.b.bg.FillColor = theme.Color(theme.ColorNameHover)
 	} else {
 		r.b.bg.FillColor = color.Transparent
@@ -462,3 +468,10 @@ func (r *clabelRenderer) Refresh() {
 
 func (r *clabelRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.l.text} }
 func (r *clabelRenderer) Destroy()                     {}
+
+// wrapLabel is a label that wraps at the word instead of running over the edge.
+func wrapLabel(s string) *widget.Label {
+	l := widget.NewLabel(s)
+	l.Wrapping = fyne.TextWrapWord
+	return l
+}

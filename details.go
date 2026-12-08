@@ -133,6 +133,9 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	d.titleEdit = newBlurEntry()
 	d.titleEdit.TextStyle = fyne.TextStyle{Bold: true}
 	d.titleEdit.Hide()
+	if h := d.titleEdit.MinSize().Height; h > d.titleTap.MinHeight {
+		d.titleTap.MinHeight = h
+	}
 	titleBox := container.NewStack(d.titleTap, d.titleEdit)
 	commit := func() {
 		if d.titleEdit.Hidden {
@@ -338,14 +341,9 @@ func (d *detailsView) readOnly(label, value string) fyne.CanvasObject {
 func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, shown func() string, set func(string), after func(), editing func(bool)) (fyne.CanvasObject, func()) {
 	var displayObj fyne.CanvasObject
 	var setDisplay func(string)
-	if multiline {
-		lb := widget.NewLabel(shown())
-		lb.Wrapping = fyne.TextWrapWord
-		displayObj, setDisplay = lb, lb.SetText
-	} else {
-		lb := newCLabel(shown(), theme.ColorNameForeground)
-		displayObj, setDisplay = lb, lb.SetText
-	}
+	lb := widget.NewLabel(shown())
+	lb.Wrapping = fyne.TextWrapWord
+	displayObj, setDisplay = lb, lb.SetText
 	row := newTapRow(displayObj, nil)
 	row.Pad = fyne.NewSize(2, 0)
 	var editor *blurEntry
@@ -360,6 +358,8 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		editor.SetMinRowsVisible(3)
 	}
 	editor.Hide()
+	// The row is as high as the editor, so clicking a field does not move the fields below it.
+	row.MinHeight = editor.MinSize().Height
 	var cur = text
 	commit := func() {
 		if editor.Hidden {
@@ -421,6 +421,12 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 	if key == "URL" {
 		// Like KeeWeb, a click on the address opens it and a click on the empty part of the row edits it.
 		if link, ok := box.(*fyne.Container).Objects[0].(*tapRow); ok {
+			link.Link = func() (string, float32) {
+				if e.URL == "" {
+					return "", 0
+				}
+				return addScheme(e.URL), link.Pad.Width*2 + 2*theme.InnerPadding() + fyne.MeasureText(displayURL(e.URL), theme.TextSize(), fyne.TextStyle{}).Width
+			}
 			link.OnTapAt = func(pos fyne.Position) {
 				text := fyne.MeasureText(displayURL(e.URL), theme.TextSize(), fyne.TextStyle{}).Width
 				if e.URL != "" && pos.X <= link.Pad.Width+text {

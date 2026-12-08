@@ -138,6 +138,8 @@ func newOpenScreen(a *App) *openScreen {
 	s.message = widget.NewLabel("")
 	s.message.Importance = widget.DangerImportance
 	s.message.Alignment = fyne.TextAlignCenter
+	s.message.Wrapping = fyne.TextWrapWord
+	s.message.Selectable = true
 	s.message.Hide()
 
 	s.keyText = widget.NewLabel("key file")

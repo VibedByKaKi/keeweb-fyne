@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	w "github.com/tobischo/gokeepasslib/v3/wrappers"
 )
 
 func titles(v *Vault) map[string]string {
@@ -270,6 +272,15 @@ func TestDemoHistoryCount(t *testing.T) {
 	for _, e := range v.AllEntries() {
 		if e.Title == "Apple ID" && e.History != 4 {
 			t.Errorf("Apple ID has %d history records, KeeWeb shows 4", e.History)
+		}
+	}
+}
+
+func TestEmptyTimesOpen(t *testing.T) {
+	var tw w.TimeWrapper
+	for _, in := range []string{"", "  ", "AAAA", "2020-05-01T10:00:00"} {
+		if err := tw.UnmarshalText([]byte(in)); err != nil {
+			t.Errorf("time %q: %v", in, err)
 		}
 	}
 }

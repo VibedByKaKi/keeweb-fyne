@@ -46,7 +46,12 @@ func (w WebDAV) request(method, target string, body []byte, header map[string]st
 		req.Header.Set("Content-Type", "application/octet-stream")
 	}
 	client := &http.Client{Timeout: 30 * time.Second}
-	return client.Do(req)
+	res, err := client.Do(req)
+	if err != nil && strings.Contains(err.Error(), "Failed to fetch") {
+		// The browser reports every blocked or failed request this way.
+		return nil, fmt.Errorf("the server did not answer, or it does not allow this site to use it. A server used from a browser has to send the CORS headers Access-Control-Allow-Origin, Access-Control-Allow-Methods (GET, HEAD, PUT, DELETE, MOVE, OPTIONS) and Access-Control-Allow-Headers (Authorization, Destination, Overwrite, Cache-Control, Content-Type). The desktop and Android apps do not need them (%w)", err)
+	}
+	return res, err
 }
 
 func statusError(res *http.Response) error {

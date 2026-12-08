@@ -23,10 +23,12 @@ RUNTIME_URL = "https://github.com/AppImage/type2-runtime/releases/download/20251
 RUNTIME_SHA256 = "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"
 
 # Libraries that must come from the host. Everything else is bundled.
+# libwayland has to match the Mesa of the host, which calls functions that only newer versions have
+# (wl_display_create_queue_with_name), so a bundled copy from an older build machine breaks EGL.
 HOST_LIBS = re.compile(
     r"^(ld-linux.*|linux-vdso.*|libc|libm|libdl|libpthread|librt|libutil|libresolv|libnsl|libanl|libBrokenLocale|libmvec|libthread_db|libnss_.*"
     r"|libGL|libGLX|libGLdispatch|libEGL|libGLESv1_CM|libGLESv2|libOpenGL|libgbm|libglapi|libdrm.*|libvulkan|libudev|libvdpau|libva.*"
-    r"|libnvidia.*|libcuda.*)\.so(\..*)?$")
+    r"|libwayland-client|libwayland-server|libwayland-cursor|libwayland-egl|libnvidia.*|libcuda.*)\.so(\..*)?$")
 
 p = argparse.ArgumentParser()
 p.add_argument("name")

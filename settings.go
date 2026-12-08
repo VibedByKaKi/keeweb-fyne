@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/url"
+	"runtime"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -136,18 +137,39 @@ func (s *settingsView) general() fyne.CanvasObject {
 }
 
 func (s *settingsView) shortcuts() fyne.CanvasObject {
+	cmd := "Ctrl"
+	if runtime.GOOS == "darwin" {
+		cmd = "Cmd"
+	}
+	lock := cmd + "+L"
+	if isWeb() {
+		lock = "Alt+L"
+	}
 	rows := [][2]string{
-		{"Ctrl+S", "Save the file"},
-		{"Ctrl+F", "Search"},
-		{"Ctrl+N", "New entry"},
-		{"Ctrl+G", "Generator"},
-		{"Ctrl+L", "Lock"},
-		{"Ctrl+,", "Settings"},
+		{cmd + "+A or Alt+A", "show all items"},
+		{"Alt+C", "show colors"},
+		{"Alt+D", "show the trash"},
+		{cmd + "+F", "find entries"},
+		{"Esc", "clear the search"},
+		{cmd + "+C", "copy the password"},
+		{cmd + "+B", "copy the user name"},
+		{cmd + "+U", "copy the website"},
+		{"Alt+2", "copy the one-time code"},
+		{"Up", "select the previous entry"},
+		{"Down", "select the next entry"},
+		{"Alt+N", "create an entry"},
+		{cmd + "+O", "open a file"},
+		{cmd + "+S", "save the file"},
+		{cmd + "+G", "open the generator"},
+		{cmd + "+,", "open the settings"},
+		{lock, "lock the app"},
 	}
 	box := container.NewVBox()
 	for _, r := range rows {
 		k := widget.NewLabelWithStyle(r[0], fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
-		box.Add(container.NewGridWithColumns(2, k, widget.NewLabel(r[1])))
+		d := widget.NewLabel(r[1])
+		d.Wrapping = fyne.TextWrapWord
+		box.Add(container.NewGridWithColumns(2, k, d))
 	}
 	return box
 }
@@ -160,18 +182,18 @@ func link(text, raw string) fyne.CanvasObject {
 func (s *settingsView) about() fyne.CanvasObject {
 	return container.NewVBox(
 		container.NewHBox(sized(48, 48, widget.NewIcon(iconKey)), widget.NewLabelWithStyle("KeeWeb", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})),
-		widget.NewLabel("Version "+appVersion+", built with Fyne"),
-		widget.NewLabel("A clone of KeeWeb. It opens and saves KeePass databases (kdbx)."),
+		wrapLabel("Version "+appVersion+", built with Fyne"),
+		wrapLabel("A clone of KeeWeb. It opens and saves KeePass databases (kdbx)."),
 		link("Source code", "https://github.com/VibedByKaKi/keeweb-fyne"),
 		link("KeeWeb", "https://github.com/keeweb/keeweb"),
-		widget.NewLabel("MIT license"),
+		wrapLabel("MIT license"),
 	)
 }
 
 func (s *settingsView) help() fyne.CanvasObject {
 	return container.NewVBox(
-		widget.NewLabel("Click a field name to copy its value. Click a value to edit it."),
-		widget.NewLabel("Open a .kdbx file with the lock icon, or try the Demo. The demo password is demo."),
+		wrapLabel("Click a field name to copy its value. Click a value to edit it."),
+		wrapLabel("Open a .kdbx file with the lock icon, or try the Demo. The demo password is demo."),
 		link("KeeWeb wiki", "https://github.com/keeweb/keeweb/wiki"),
 	)
 }
@@ -221,7 +243,7 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 		widget.NewForm(
 			widget.NewFormItem("Name", nameEntry),
 			widget.NewFormItem("Master password", pass),
-			widget.NewFormItem("Path", widget.NewLabel(path)),
+			widget.NewFormItem("Path", wrapLabel(path)),
 		),
 		apply, buttons,
 	)

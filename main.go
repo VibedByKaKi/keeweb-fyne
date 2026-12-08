@@ -18,6 +18,7 @@ func main() {
 	win.SetContent(a.build())
 	a.installShortcuts()
 	exposeDebug(a)
+	startLinkOverlay(a)
 
 	// The platform may report its dark or light variant after the first frame, so redraw then and on every change.
 	redraw := func() {

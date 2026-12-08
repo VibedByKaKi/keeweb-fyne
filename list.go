@@ -105,7 +105,7 @@ func newListView(a *App) *listView {
 		a.showMenu = !a.showMenu
 		a.main.Refresh()
 	})
-	l.newBtn = newIconButton(theme.ContentAddIcon(), func() { l.newEntry() })
+	l.newBtn = newIconButton(theme.ContentAddIcon(), func() { l.createMenu() })
 	l.sortBtn = newIconButton(iconSortAsc, func() { l.sortMenu() })
 
 	l.adv = container.NewVBox()
@@ -169,20 +169,97 @@ func (l *listView) buildAdvanced() {
 	l.header.Refresh()
 }
 
+// sortIcon draws the icon of a sort order: letters for the names, a clock for the dates.
+func sortIcon(value string) fyne.CanvasObject {
+	text := func(s string) fyne.CanvasObject {
+		t := newCLabel(s, theme.ColorNamePlaceHolder)
+		t.Natural = true
+		t.SetStyle(fyne.TextStyle{Bold: true})
+		t.SetSize(0.9)
+		return t
+	}
+	switch value {
+	case "title", "website", "user":
+		return text("AZ")
+	case "-title", "-website", "-user":
+		return text("ZA")
+	case "created", "updated":
+		return widget.NewIcon(theme.HistoryIcon())
+	case "-created", "-updated":
+		return widget.NewIcon(theme.ViewRefreshIcon())
+	case "-attachments":
+		return widget.NewIcon(iconClip)
+	}
+	return widget.NewIcon(theme.ListIcon())
+}
+
 func (l *listView) sortMenu() {
 	a := l.a
-	var items []*fyne.MenuItem
+	var rows []popupRow
 	for _, o := range sortOptions {
 		o := o
-		it := fyne.NewMenuItem(o.Label, func() {
+		rows = append(rows, popupRow{Icon: sortIcon(o.Value), Text: o.Label, Checked: a.sortBy == o.Value, Action: func() {
 			a.sortBy = o.Value
 			a.fa.Preferences().SetString("sort", o.Value)
 			l.refresh()
-		})
-		it.Checked = a.sortBy == o.Value
-		items = append(items, it)
+		}})
 	}
-	widget.ShowPopUpMenuAtRelativePosition(fyne.NewMenu("", items...), a.win.Canvas(), fyne.NewPos(0, l.sortBtn.Size().Height), l.sortBtn)
+	a.showDropdown(l.sortBtn, rows)
+}
+
+// createMenu is the dropdown of the + button, with the entry and the group like KeeWeb has them.
+func (l *listView) createMenu() {
+	a := l.a
+	hint := ""
+	if !a.isMobile() {
+		hint = "(Alt+N)"
+	}
+	a.showDropdown(l.newBtn, []popupRow{
+		{Icon: widget.NewIcon(iconFor("key", "")), Text: "Entry", Hint: hint, Action: func() { l.newEntry() }},
+		{Icon: widget.NewIcon(iconFor("folder", "")), Text: "Group", Action: func() { l.newGroup() }},
+	})
+}
+
+// newGroup adds a group in the selected one and opens its panel to name it.
+func (l *listView) newGroup() {
+	a := l.a
+	if !a.hasVaults() || a.panel != "" || !a.main.Visible() {
+		return
+	}
+	parent := a.vaults[0].Root
+	if a.filter.Kind == filterGroup && a.filter.Group != nil && !a.filter.Group.Trash {
+		parent = a.filter.Group
+	} else if a.selected != nil {
+		parent = a.selected.Vault.Root
+	}
+	g := parent.Vault.AddGroup(parent, "")
+	parent.Expanded = true
+	a.setFilter(Filter{Kind: filterGroup, Group: g, Vault: g.Vault})
+	a.foot.refresh()
+	a.showGroupPanel(g)
+}
+
+// step selects the next or the previous entry of the list.
+func (l *listView) step(delta int) {
+	a := l.a
+	if len(l.entries) == 0 {
+		return
+	}
+	i := -1
+	for n, e := range l.entries {
+		if e == a.selected {
+			i = n
+		}
+	}
+	i += delta
+	if i < 0 {
+		i = 0
+	}
+	if i >= len(l.entries) {
+		i = len(l.entries) - 1
+	}
+	a.selectEntry(l.entries[i])
+	l.list.ScrollTo(i)
 }
 
 // newEntry creates an entry in the selected group, or the first group of the active file.

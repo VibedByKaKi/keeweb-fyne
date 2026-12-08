@@ -124,10 +124,12 @@ func lightness(c color.NRGBA) float64 {
 // ColorNameMenuSelected is the highlight of the active menu item, which KeeWeb draws in another color than the list.
 const ColorNameMenuSelected fyne.ThemeColorName = "keewebMenuSelected"
 
-// appTheme is the default Fyne theme, or the default with the colors of a KeeWeb theme.
+// appTheme is the default Fyne theme with the colors of a KeeWeb theme. With no fixed theme it follows the system,
+// the way the default of KeeWeb does: its Dark theme in the dark variant and its Light theme in the light one.
 type appTheme struct {
-	base fyne.Theme
-	p    *palette
+	base        fyne.Theme
+	fixed       *palette
+	dark, light palette
 }
 
 func (t *appTheme) Font(s fyne.TextStyle) fyne.Resource     { return t.base.Font(s) }
@@ -135,13 +137,14 @@ func (t *appTheme) Icon(n fyne.ThemeIconName) fyne.Resource { return t.base.Icon
 func (t *appTheme) Size(n fyne.ThemeSizeName) float32       { return t.base.Size(n) }
 
 func (t *appTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
-	if t.p == nil {
-		if n == ColorNameMenuSelected {
-			return t.base.Color(theme.ColorNameSelection, v)
+	p := t.fixed
+	if p == nil {
+		if v == theme.VariantLight {
+			p = &t.light
+		} else {
+			p = &t.dark
 		}
-		return t.base.Color(n, v)
 	}
-	p := t.p
 	switch n {
 	case theme.ColorNameBackground, theme.ColorNameOverlayBackground:
 		return p.Background
@@ -183,7 +186,7 @@ func (t *appTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color
 	return t.base.Color(n, v)
 }
 
-// themeNames are the entries of the theme list: the Fyne default, then the KeeWeb themes.
+// themeNames are the entries of the theme list: System, then the KeeWeb themes.
 func themeNames() []string {
 	out := []string{"System"}
 	for _, t := range kwThemes {
@@ -203,11 +206,12 @@ func themeByName(name string) *kwTheme {
 
 // themeFor builds the theme with the given name, and the Fyne default for any other name.
 func themeFor(name string) fyne.Theme {
-	if t := themeByName(name); t != nil {
-		p := t.colors()
-		return &appTheme{base: theme.DefaultTheme(), p: &p}
+	t := &appTheme{base: theme.DefaultTheme(), dark: kwThemes[0].colors(), light: kwThemes[1].colors()}
+	if k := themeByName(name); k != nil {
+		p := k.colors()
+		t.fixed = &p
 	}
-	return &appTheme{base: theme.DefaultTheme()}
+	return t
 }
 
 func applyTheme(fa fyne.App, name string) { fa.Settings().SetTheme(themeFor(name)) }

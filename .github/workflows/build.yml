@@ -165,6 +165,7 @@ jobs:
         run: |
           go mod tidy
           fyne package -os wasm --release --icon icon.png --app-id dev.kaki.keeweb --name KeeWeb
+          python3 scripts/patch-web.py wasm/index.html
           ls -l wasm
           (cd wasm && zip -qr ../keeweb-web.zip .)
       - uses: actions/upload-pages-artifact@v3

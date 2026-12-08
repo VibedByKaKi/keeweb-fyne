@@ -89,6 +89,7 @@ type Group struct {
 	Created  time.Time
 	Modified time.Time
 	Expanded bool
+	NoSearch bool
 }
 
 func (g *Group) ID() string { return fmt.Sprintf("%x", g.uuid[:]) }
@@ -213,7 +214,8 @@ func (v *Vault) findGroup(g *Group, id gokeepasslib.UUID) *Group {
 
 func (v *Vault) readGroup(raw gokeepasslib.Group, parent *Group) *Group {
 	g := &Group{raw: raw, uuid: raw.UUID, Vault: v, Parent: parent, Name: raw.Name, IconID: int(raw.IconID),
-		Created: timeOf(raw.Times.CreationTime), Modified: timeOf(raw.Times.LastModificationTime), Expanded: raw.IsExpanded.Bool}
+		Created: timeOf(raw.Times.CreationTime), Modified: timeOf(raw.Times.LastModificationTime), Expanded: raw.IsExpanded.Bool,
+		NoSearch: raw.EnableSearching.Valid && !raw.EnableSearching.Bool}
 	for i := range raw.Entries {
 		g.Entries = append(g.Entries, v.readEntry(raw.Entries[i], g))
 	}
@@ -471,6 +473,11 @@ func (g *Group) build() gokeepasslib.Group {
 	out.DefaultAutoTypeSequence = g.raw.DefaultAutoTypeSequence
 	out.EnableAutoType = g.raw.EnableAutoType
 	out.EnableSearching = g.raw.EnableSearching
+	if g.NoSearch {
+		out.EnableSearching = w.NewNullableBoolWrapper(false)
+	} else if g.raw.EnableSearching.Valid {
+		out.EnableSearching = w.NewNullableBoolWrapper(true)
+	}
 	out.LastTopVisibleEntry = g.raw.LastTopVisibleEntry
 	out.CustomData = g.raw.CustomData
 	for _, e := range g.Entries {
@@ -638,11 +645,11 @@ type SortOption struct {
 }
 
 var sortOptions = []SortOption{
-	{"title", "Title ↓"}, {"-title", "Title ↑"},
-	{"website", "Website ↓"}, {"-website", "Website ↑"},
-	{"user", "User ↓"}, {"-user", "User ↑"},
-	{"created", "Created ↓"}, {"-created", "Created ↑"},
-	{"updated", "Updated ↓"}, {"-updated", "Updated ↑"},
+	{"title", "Title (A - Z)"}, {"-title", "Title (Z - A)"},
+	{"website", "Website (A - Z)"}, {"-website", "Website (Z - A)"},
+	{"user", "User (A - Z)"}, {"-user", "User (Z - A)"},
+	{"created", "Created (Older)"}, {"-created", "Created (Newer)"},
+	{"updated", "Updated (Older)"}, {"-updated", "Updated (Newer)"},
 	{"-attachments", "Attachments"}, {"-rank", "Auto"},
 }
 
@@ -684,4 +691,14 @@ func historyCount(raw gokeepasslib.Entry) int {
 		n += len(h.Entries)
 	}
 	return n
+}
+
+// searchOff reports whether the group, or one above it, is excluded from the search.
+func (g *Group) searchOff() bool {
+	for x := g; x != nil; x = x.Parent {
+		if x.NoSearch {
+			return true
+		}
+	}
+	return false
 }

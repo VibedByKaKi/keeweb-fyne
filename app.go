@@ -50,11 +50,14 @@ type App struct {
 	det        *detailsView
 	foot       *footerView
 	settings   *settingsView
+	group      *groupPanel
 
-	main   *fyne.Container
-	body   *fyne.Container
-	toastP *widget.PopUp
-	bg     *canvas.Rectangle
+	main       *fyne.Container
+	body       *fyne.Container
+	toastCard  *fyne.Container
+	toastLabel *widget.Label
+	toastGen   int
+	bg         *canvas.Rectangle
 
 	shortcuts map[shortcutKey]func()
 }
@@ -81,9 +84,10 @@ func (a *App) build() fyne.CanvasObject {
 	a.det = newDetailsView(a)
 	a.foot = newFooterView(a)
 	a.settings = newSettingsView(a)
+	a.group = newGroupPanel(a)
 
 	a.main = container.New(&paneLayout{a: a}, a.menu.root, widget.NewSeparator(), a.list.root, widget.NewSeparator(), a.det.root)
-	a.body = container.NewStack(a.openScreen.root, a.main, a.settings.root)
+	a.body = container.NewStack(a.openScreen.root, a.main, a.settings.root, a.group.root)
 	a.bg = canvas.NewRectangle(theme.Color(theme.ColorNameBackground))
 	a.refreshAll()
 	go func() {
@@ -91,7 +95,11 @@ func (a *App) build() fyne.CanvasObject {
 			fyne.Do(a.autoSync)
 		}
 	}()
-	return container.NewStack(a.bg, container.New(footerLayout{}, a.body, a.foot.root))
+	a.toastLabel = widget.NewLabel("")
+	a.toastLabel.Wrapping = fyne.TextWrapWord
+	a.toastCard = container.NewStack(canvas.NewRectangle(theme.Color(theme.ColorNameMenuBackground)), a.toastLabel)
+	a.toastCard.Hide()
+	return container.NewStack(a.bg, container.New(footerLayout{}, a.body, a.foot.root), container.New(toastLayout{a: a}, a.toastCard))
 }
 
 // refreshAll redraws every view from the current state.
@@ -112,39 +120,57 @@ func (a *App) updateScreens() {
 	case a.panel == "settings":
 		a.openScreen.root.Hide()
 		a.main.Hide()
+		a.group.root.Hide()
 		a.settings.root.Show()
+	case a.panel == "group" && a.group.g != nil:
+		a.openScreen.root.Hide()
+		a.main.Hide()
+		a.settings.root.Hide()
+		a.group.root.Show()
 	case !a.hasVaults():
 		a.openScreen.root.Show()
 		a.main.Hide()
 		a.settings.root.Hide()
+		a.group.root.Hide()
 	default:
 		a.openScreen.root.Hide()
 		a.main.Show()
 		a.settings.root.Hide()
+		a.group.root.Hide()
 	}
 	a.main.Refresh()
 	a.body.Refresh()
 }
 
+// toast shows a short message above the footer. It is part of the window, not an overlay, because removing an
+// overlay of Fyne also removes everything shown over it, such as an error dialog.
 func (a *App) toast(msg string) {
-	if a.toastP != nil {
-		a.toastP.Hide()
-	}
-	l := widget.NewLabel(msg)
-	p := widget.NewPopUp(l, a.win.Canvas())
-	cs := a.win.Canvas().Size()
-	ms := p.MinSize()
-	p.Move(fyne.NewPos((cs.Width-ms.Width)/2, cs.Height-footerHeight-ms.Height-12))
-	p.Show()
-	a.toastP = p
+	a.toastLabel.SetText(msg)
+	a.toastCard.Show()
+	a.toastCard.Refresh()
+	a.toastGen++
+	gen := a.toastGen
 	time.AfterFunc(1500*time.Millisecond, func() {
 		fyne.Do(func() {
-			if a.toastP == p {
-				p.Hide()
-				a.toastP = nil
+			if a.toastGen == gen {
+				a.toastCard.Hide()
 			}
 		})
 	})
+}
+
+// toastLayout puts the message in the middle, above the footer.
+type toastLayout struct{ a *App }
+
+func (toastLayout) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
+
+func (l toastLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	ms := objs[0].MinSize()
+	if ms.Width > size.Width-24 {
+		ms.Width = size.Width - 24
+	}
+	objs[0].Resize(ms)
+	objs[0].Move(fyne.NewPos((size.Width-ms.Width)/2, size.Height-footerHeightFor(size.Width, footerHeight)-ms.Height-14))
 }
 
 func (a *App) copyText(text, what string) {
@@ -166,8 +192,18 @@ func (a *App) copyText(text, what string) {
 	})
 }
 
+// showError shows an error until the user closes it. The text can be selected and copied.
 func (a *App) showError(title string, err error) {
-	dialog.ShowError(fmt.Errorf("%s: %w", title, err), a.win)
+	msg := widget.NewLabel(err.Error())
+	msg.Wrapping = fyne.TextWrapWord
+	msg.Selectable = true
+	copyBtn := widget.NewButton("Copy", func() { a.fa.Clipboard().SetContent(err.Error()) })
+	scroll := container.NewVScroll(msg)
+	scroll.SetMinSize(fyne.NewSize(280, 90))
+	d := dialog.NewCustom(title, "OK", container.NewBorder(nil, copyBtn, nil, nil, scroll), a.win)
+	size := a.win.Canvas().Size()
+	d.Resize(fyne.NewSize(fyne.Min(420, size.Width-24), d.MinSize().Height))
+	d.Show()
 }
 
 func (a *App) rememberFile(name, path string) {
@@ -344,47 +380,6 @@ func errorText(err error) string {
 	return m
 }
 
-// shortcutKey identifies a keyboard shortcut in the table of the app.
-type shortcutKey struct {
-	name fyne.KeyName
-	mod  fyne.KeyModifier
-}
-
-// shortcutHook receives the custom shortcuts that a focused entry would otherwise swallow, because Fyne hands a
-// shortcut to the focused widget only and never to the window.
-var shortcutHook func(*desktop.CustomShortcut) bool
-
-func (a *App) installShortcuts() {
-	a.shortcuts = map[shortcutKey]func(){}
-	add := func(name fyne.KeyName, fn func()) {
-		a.shortcuts[shortcutKey{name, fyne.KeyModifierShortcutDefault}] = fn
-		a.win.Canvas().AddShortcut(&desktop.CustomShortcut{KeyName: name, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) { fn() })
-	}
-	add(fyne.KeyS, func() {
-		// Leaving a field commits what was typed in it, then the file is saved.
-		a.win.Canvas().Unfocus()
-		if v := a.activeVault(); v != nil {
-			a.save(v, false)
-		}
-	})
-	add(fyne.KeyF, func() {
-		if a.hasVaults() && a.panel == "" {
-			a.win.Canvas().Focus(a.list.search)
-		}
-	})
-	add(fyne.KeyL, a.lock)
-	add(fyne.KeyN, func() { a.list.newEntry() })
-	add(fyne.KeyG, func() { a.showGenerator() })
-	add(fyne.KeyComma, a.toggleSettings)
-	shortcutHook = func(s *desktop.CustomShortcut) bool {
-		fn, ok := a.shortcuts[shortcutKey{s.KeyName, s.Modifier}]
-		if ok {
-			fn()
-		}
-		return ok
-	}
-}
-
 // activeVault is the vault of the selected entry, filter or the first one.
 func (a *App) activeVault() *Vault {
 	if a.selected != nil {
@@ -420,7 +415,7 @@ func (a *App) visibleEntries() []*Entry {
 			if a.filter.Kind == filterGroup && a.filter.Vault != v {
 				continue
 			}
-			if a.query != "" && !a.opts.match(e, a.query) {
+			if a.query != "" && (e.Group.searchOff() || !a.opts.match(e, a.query)) {
 				continue
 			}
 			out = append(out, e)
