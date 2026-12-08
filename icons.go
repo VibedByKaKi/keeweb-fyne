@@ -59,6 +59,11 @@ var iconPaths = map[string]string{
 	"user":       "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z",
 	"save":       "M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z",
 	"bookmark":   "M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z",
+	"wifi":       "M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z",
+	"star":       "M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z",
+	"home":       "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
+	"lock":       "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
+	"check":      "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
 	"bookmark-o": "M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z",
 }
 
@@ -69,21 +74,33 @@ func entryIconName(id int) string {
 		return "globe"
 	case 2, 45:
 		return "warning"
-	case 3, 27, 29, 30, 49:
+	case 3, 27, 50, 49:
 		return "server"
-	case 7, 23, 37, 42, 44:
+	case 37:
+		return "card"
+	case 12:
+		return "wifi"
+	case 61:
+		return "star"
+	case 60:
+		return "home"
+	case 29, 51, 52:
+		return "lock"
+	case 53:
+		return "check"
+	case 7, 23, 42, 44:
 		return "doc"
 	case 9, 19, 24, 26:
 		return "mail"
-	case 18, 36:
+	case 18, 35, 36, 38, 62, 64:
 		return "computer"
-	case 33, 66:
+	case 30, 33, 66:
 		return "terminal"
 	case 43:
 		return "trash"
-	case 48, 50:
+	case 48:
 		return "folder"
-	case 62, 63:
+	case 58, 63:
 		return "user"
 	case 59:
 		return "save"

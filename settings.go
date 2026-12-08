@@ -326,21 +326,48 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 		s.section = "file:" + v.Name
 		a.refreshAll()
 	})
-	buttons := container.NewHBox(
-		widget.NewButton("Save", func() { a.save(v, false) }),
-		widget.NewButton("Save as…", func() { a.save(v, true) }),
-		widget.NewButton("Close", func() { a.confirmClose(v) }),
-	)
+	var buttons []fyne.CanvasObject
+	if v.Remote != nil {
+		sync := widget.NewButton("Sync", func() {
+			a.syncVault(v, func(err error) {
+				if err != nil {
+					a.showError("Error syncing", err)
+					return
+				}
+				a.toast("Synced " + v.Name)
+			})
+		})
+		sync.Importance = widget.HighImportance
+		buttons = append(buttons, sync)
+	} else if !v.Demo {
+		buttons = append(buttons, widget.NewButton("Save to WebDAV…", func() { a.saveToWebDAV(v) }))
+	}
+	if !v.Demo {
+		buttons = append(buttons, widget.NewButton("Save", func() { a.save(v, false) }), widget.NewButton("Save as…", func() { a.save(v, true) }))
+	}
+	buttons = append(buttons, widget.NewButton("Close", func() { a.confirmClose(v) }))
 	path := v.Path
-	if path == "" {
-		path = "not saved"
+	switch {
+	case v.Remote != nil:
+		path = "This file is stored on a WebDAV server."
+	case path == "":
+		path = "This file is stored in the internal app storage."
+	default:
+		path = "This file is stored at " + path + "."
+	}
+	section := func(title string) fyne.CanvasObject {
+		l := newCLabel(title, theme.ColorNameForeground)
+		l.SetSize(1.6)
+		l.SetStyle(fyne.TextStyle{Bold: true})
+		return container.New(layout.NewCustomPaddedLayout(14, 6, 0, 0), l)
 	}
 	return container.NewVBox(
-		widget.NewForm(
-			widget.NewFormItem("Name", nameEntry),
-			widget.NewFormItem("Master password", pass),
-			widget.NewFormItem("Path", wrapLabel(path)),
-		),
-		apply, buttons,
+		wrapLabel(path),
+		container.NewHBox(buttons...),
+		section("Settings"),
+		widget.NewForm(widget.NewFormItem("Master password", pass)),
+		section("Names"),
+		widget.NewForm(widget.NewFormItem("Name", nameEntry)),
+		apply,
 	)
 }

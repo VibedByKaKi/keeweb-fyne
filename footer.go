@@ -93,29 +93,9 @@ func (f *footerView) refresh() {
 	f.root.Refresh()
 }
 
+// A file in the footer opens its settings page, which has Sync, Save and Close like KeeWeb.
 func (f *footerView) fileMenu(v *Vault, anchor fyne.CanvasObject) {
-	a := f.a
-	var items []*fyne.MenuItem
-	if v.Remote != nil {
-		items = append(items, fyne.NewMenuItem("Sync", func() {
-			a.syncVault(v, func(err error) {
-				if err != nil {
-					a.showError("Error syncing", err)
-					return
-				}
-				a.toast("Synced " + v.Name)
-			})
-		}))
-	} else if !v.Demo {
-		items = append(items, fyne.NewMenuItem("Save to WebDAV…", func() { a.saveToWebDAV(v) }))
-	}
-	if !v.Demo {
-		items = append(items, fyne.NewMenuItem("Save", func() { a.save(v, false) }))
-		items = append(items, fyne.NewMenuItem("Save as…", func() { a.save(v, true) }))
-	}
-	items = append(items, fyne.NewMenuItem("Settings", func() { a.openSettings("file:" + v.Name) }))
-	items = append(items, fyne.NewMenuItem("Close", func() { a.confirmClose(v) }))
-	widget.ShowPopUpMenuAtRelativePosition(fyne.NewMenu("", items...), a.win.Canvas(), fyne.NewPos(0, -float32(len(items))*36-8), anchor)
+	f.a.openSettings("file:" + v.Name)
 }
 
 func (a *App) confirmClose(v *Vault) {
