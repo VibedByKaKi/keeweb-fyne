@@ -414,19 +414,19 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 	}, nil)
 	var right fyne.CanvasObject = box
 	if key == "URL" {
-		// Like KeeWeb, a click on the address opens it. The pencil edits it.
+		// Like KeeWeb, a click on the address opens it and a click on the empty part of the row edits it.
 		if link, ok := box.(*fyne.Container).Objects[0].(*tapRow); ok {
-			link.OnTap = func() {
-				if u, err := url.Parse(addScheme(e.URL)); err == nil && e.URL != "" {
-					_ = d.a.fa.OpenURL(u)
-				} else {
-					start()
+			link.OnTapAt = func(pos fyne.Position) {
+				text := fyne.MeasureText(displayURL(e.URL), theme.TextSize(), fyne.TextStyle{}).Width
+				if e.URL != "" && pos.X <= link.Pad.Width+text {
+					if u, err := url.Parse(addScheme(e.URL)); err == nil {
+						_ = d.a.fa.OpenURL(u)
+						return
+					}
 				}
+				start()
 			}
 		}
-		edit := newIconButton(theme.DocumentCreateIcon(), start)
-		edit.Pad = 2
-		right = container.NewBorder(nil, nil, nil, edit, box)
 	}
 	field := container.New(fieldLayout{}, d.label(label, func() string { return currentValue(e, key, value) }), right)
 	return field
