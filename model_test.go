@@ -329,3 +329,19 @@ func TestOpenKeePassXCFile(t *testing.T) {
 		t.Error("a wrong password must fail")
 	}
 }
+
+func TestDemoColors(t *testing.T) {
+	v, err := OpenDemo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"j.smith@john-international.com": "yellow", "MasterCard Gold": "yellow", "My MacBook": "yellow", "Security Forum": "red"}
+	for title, color := range want {
+		if e := entryByTitle(v, title); e == nil || e.Color != color {
+			t.Errorf("%s should be %s, it is %+v", title, color, e)
+		}
+	}
+	if e := entryByTitle(v, "Facebook"); e == nil || e.Color != "" {
+		t.Errorf("Facebook has no color")
+	}
+}

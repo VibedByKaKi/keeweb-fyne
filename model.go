@@ -5,7 +5,9 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -253,20 +255,61 @@ func (v *Vault) readEntry(raw gokeepasslib.Entry, g *Group) *Entry {
 	return e
 }
 
+// colorFromEntry picks the named color that KeeWeb would: the nearest hue of the background color, or of the text
+// color when there is no background. Grays have no color.
 func colorFromEntry(raw gokeepasslib.Entry) string {
-	bg := strings.ToUpper(strings.TrimPrefix(raw.BackgroundColor, "#"))
-	fg := strings.ToUpper(strings.TrimPrefix(raw.ForegroundColor, "#"))
-	for _, n := range colorNames {
-		if bg != "" && bg == colorBg[n] {
-			return n
+	if c := nearestColor(raw.BackgroundColor); c != "" {
+		return c
+	}
+	return nearestColor(raw.ForegroundColor)
+}
+
+func hueOf(hex string) (float64, bool) {
+	hex = strings.TrimPrefix(strings.TrimSpace(hex), "#")
+	if len(hex) == 3 {
+		hex = string([]byte{hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]})
+	}
+	if len(hex) != 6 {
+		return 0, false
+	}
+	n, err := strconv.ParseUint(hex, 16, 32)
+	if err != nil {
+		return 0, false
+	}
+	r, g, b := float64(n>>16&255)/255, float64(n>>8&255)/255, float64(n&255)/255
+	hi, lo := math.Max(r, math.Max(g, b)), math.Min(r, math.Min(g, b))
+	if hi == lo {
+		return 0, false
+	}
+	d := hi - lo
+	var h float64
+	switch hi {
+	case r:
+		h = (g - b) / d
+		if g < b {
+			h += 6
+		}
+	case g:
+		h = (b-r)/d + 2
+	default:
+		h = (r-g)/d + 4
+	}
+	return h / 6, true
+}
+
+func nearestColor(hex string) string {
+	h, ok := hueOf(hex)
+	if !ok {
+		return ""
+	}
+	best, bestD := "", math.MaxFloat64
+	for _, name := range colorNames {
+		kh, _ := hueOf(colorFg[name])
+		if d := math.Abs(h - kh); d < bestD {
+			best, bestD = name, d
 		}
 	}
-	for _, n := range colorNames {
-		if fg != "" && fg == colorFg[n] {
-			return n
-		}
-	}
-	return ""
+	return best
 }
 
 // AllEntries returns every entry of the vault, trash included.
@@ -442,9 +485,12 @@ func (e *Entry) build() gokeepasslib.Entry {
 	}
 	raw.Tags = strings.Join(e.Tags, ";")
 	raw.IconID = int64(e.IconID)
-	raw.ForegroundColor, raw.BackgroundColor = "", ""
-	if e.Color != "" {
-		raw.BackgroundColor = "#" + colorBg[e.Color]
+	// Colors that were not changed keep the exact value of the file.
+	if e.Color != colorFromEntry(e.raw) {
+		raw.ForegroundColor, raw.BackgroundColor = "", ""
+		if e.Color != "" {
+			raw.BackgroundColor = "#" + colorBg[e.Color]
+		}
 	}
 	mod := w.Now()
 	mod.Time = e.Updated
