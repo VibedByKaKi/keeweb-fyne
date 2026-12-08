@@ -18,6 +18,10 @@ func parseCSS(t *testing.T, s string) color.NRGBA {
 		f := func(x string) uint8 { v, _ := strconv.ParseFloat(x, 64); return uint8(v) }
 		return color.NRGBA{f(m[1]), f(m[2]), f(m[3]), 255}
 	}
+	switch s {
+	case "grey", "gray":
+		return hexColor("#808080")
+	}
 	return hexColor(s)
 }
 
