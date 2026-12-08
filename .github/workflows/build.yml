@@ -11,10 +11,10 @@ permissions:
   pages: write
   id-token: write
 
-# Run builds one at a time so the release publish always ends with the newest commit.
+# A newer push cancels the run before it. The release then always comes from the newest commit.
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   VERSION: 1.0.${{ github.run_number }}
@@ -124,6 +124,8 @@ jobs:
 
   macos:
     name: macOS (universal DMG)
+    # macOS runners are scarce, so the DMG is built when a commit message has [mac], and on a manual run.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[mac]')
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -191,7 +193,10 @@ jobs:
   release:
     name: Publish the latest release
     needs: [linux, android, macos, web]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: >-
+      always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      needs.linux.result == 'success' && needs.android.result == 'success' && needs.web.result == 'success' &&
+      (needs.macos.result == 'success' || needs.macos.result == 'skipped')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
