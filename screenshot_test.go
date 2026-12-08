@@ -8,7 +8,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
-	"fyne.io/fyne/v2/theme"
 )
 
 // TestScreenshots renders the main screens offscreen so CI can publish them next to the KeeWeb originals.
@@ -23,11 +22,8 @@ func TestScreenshots(t *testing.T) {
 	}
 	fa := test.NewApp()
 	defer fa.Quit()
-	for _, variant := range []struct {
-		name string
-		v    fyne.ThemeVariant
-	}{{"dark", theme.VariantDark}, {"light", theme.VariantLight}} {
-		fa.Settings().SetTheme(&variantTheme{Theme: theme.DefaultTheme(), variant: variant.v})
+	for _, variant := range []struct{ name, theme string }{{"dark", "Dark"}, {"light", "Light"}, {"solarized", "Solarized dark"}, {"terminal", "Terminal"}} {
+		applyTheme(fa, variant.theme)
 		for _, size := range []struct {
 			name string
 			w, h float32

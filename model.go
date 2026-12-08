@@ -87,6 +87,7 @@ type Group struct {
 	Entries  []*Entry
 	Trash    bool
 	Created  time.Time
+	Modified time.Time
 	Expanded bool
 }
 
@@ -105,7 +106,11 @@ type Vault struct {
 	KeyName  string
 	Root     *Group
 	Trash    *Group
+	Remote   *WebDAV
+	Rev      string
+	syncing  bool
 	db       *gokeepasslib.Database
+	deleted  map[gokeepasslib.UUID]time.Time
 }
 
 func credentials(password string, key []byte) (*gokeepasslib.DBCredentials, error) {
@@ -138,6 +143,7 @@ func OpenVault(name, path string, data []byte, password string, key []byte) (*Va
 	}
 	v := &Vault{Name: name, Path: path, Active: true, Password: password, KeyFile: key, db: db}
 	v.readModel()
+	v.readDeleted()
 	return v, nil
 }
 
@@ -161,6 +167,7 @@ func NewVault(name string) *Vault {
 	db.Content.Root = &gokeepasslib.RootData{Groups: []gokeepasslib.Group{root}}
 	v := &Vault{Name: name, Created: true, Modified: false, Active: true, db: db}
 	v.readModel()
+	v.readDeleted()
 	return v
 }
 
@@ -206,7 +213,7 @@ func (v *Vault) findGroup(g *Group, id gokeepasslib.UUID) *Group {
 
 func (v *Vault) readGroup(raw gokeepasslib.Group, parent *Group) *Group {
 	g := &Group{raw: raw, uuid: raw.UUID, Vault: v, Parent: parent, Name: raw.Name, IconID: int(raw.IconID),
-		Created: timeOf(raw.Times.CreationTime), Expanded: raw.IsExpanded.Bool}
+		Created: timeOf(raw.Times.CreationTime), Modified: timeOf(raw.Times.LastModificationTime), Expanded: raw.IsExpanded.Bool}
 	for i := range raw.Entries {
 		g.Entries = append(g.Entries, v.readEntry(raw.Entries[i], g))
 	}
@@ -312,7 +319,7 @@ func (v *Vault) AddEntry(g *Group, tag string) *Entry {
 func (v *Vault) AddGroup(parent *Group, name string) *Group {
 	raw := gokeepasslib.NewGroup()
 	raw.Name = name
-	g := &Group{raw: raw, uuid: raw.UUID, Vault: v, Parent: parent, Name: name, Created: time.Now(), Expanded: true, Trash: parent.Trash}
+	g := &Group{raw: raw, uuid: raw.UUID, Vault: v, Parent: parent, Name: name, Created: time.Now(), Modified: time.Now(), Expanded: true, Trash: parent.Trash}
 	parent.Groups = append(parent.Groups, g)
 	v.setModified()
 	return g
@@ -335,28 +342,52 @@ func (v *Vault) ensureTrash() *Group {
 
 // Delete moves an entry to the trash, or removes it for good when it is already there.
 func (v *Vault) Delete(e *Entry) {
-	from := e.Group
-	remove := func() {
-		for i, x := range from.Entries {
-			if x == e {
-				from.Entries = append(from.Entries[:i:i], from.Entries[i+1:]...)
-				return
-			}
-		}
+	if e.Group.Trash {
+		v.Remove(e)
+		return
 	}
-	remove()
-	if !from.Trash {
-		t := v.ensureTrash()
-		e.Group = t
-		t.Entries = append(t.Entries, e)
-	}
+	removeEntry(e)
+	t := v.ensureTrash()
+	e.Group = t
+	e.Updated = time.Now()
+	t.Entries = append(t.Entries, e)
 	v.setModified()
+}
+
+// Remove deletes an entry for good and remembers it, so that a merge does not bring it back.
+func (v *Vault) Remove(e *Entry) {
+	removeEntry(e)
+	v.forget(e.uuid)
+	v.setModified()
+}
+
+func (v *Vault) forgetGroup(g *Group) {
+	v.forget(g.uuid)
+	for _, e := range g.Entries {
+		v.forget(e.uuid)
+	}
+	for _, c := range g.Groups {
+		v.forgetGroup(c)
+	}
+}
+
+func (v *Vault) forgetGroupIDs(g *Group) {
+	v.forget(g.uuid)
+	for _, c := range g.Groups {
+		v.forgetGroupIDs(c)
+	}
 }
 
 // EmptyTrash removes everything from the trash.
 func (v *Vault) EmptyTrash() {
 	if v.Trash == nil {
 		return
+	}
+	for _, e := range v.Trash.Entries {
+		v.forget(e.uuid)
+	}
+	for _, c := range v.Trash.Groups {
+		v.forgetGroup(c)
 	}
 	v.Trash.Entries = nil
 	v.Trash.Groups = nil
@@ -413,8 +444,9 @@ func (e *Entry) build() gokeepasslib.Entry {
 	if e.Color != "" {
 		raw.BackgroundColor = "#" + colorBg[e.Color]
 	}
-	now := w.Now()
-	raw.Times.LastModificationTime = &now
+	mod := w.Now()
+	mod.Time = e.Updated
+	raw.Times.LastModificationTime = &mod
 	raw.Times.Expires = w.NewBoolWrapper(e.Expires)
 	if e.Expires {
 		t := w.Now()
@@ -432,6 +464,9 @@ func (g *Group) build() gokeepasslib.Group {
 	out.IconID = int64(g.IconID)
 	out.CustomIconUUID = g.raw.CustomIconUUID
 	out.Times = g.raw.Times
+	gm := w.Now()
+	gm.Time = g.Modified
+	out.Times.LastModificationTime = &gm
 	out.IsExpanded = w.NewBoolWrapper(g.Expanded)
 	out.DefaultAutoTypeSequence = g.raw.DefaultAutoTypeSequence
 	out.EnableAutoType = g.raw.EnableAutoType
@@ -457,7 +492,7 @@ func (v *Vault) Encode() ([]byte, error) {
 	original := v.db.Content.Root
 	v.db.Content.Root = &gokeepasslib.RootData{
 		Groups:         []gokeepasslib.Group{v.Root.build()},
-		DeletedObjects: original.DeletedObjects,
+		DeletedObjects: v.deletedObjects(),
 	}
 	if v.db.Content.Meta != nil {
 		v.db.Content.Meta.DatabaseName = v.Root.Name

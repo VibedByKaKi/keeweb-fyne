@@ -22,6 +22,8 @@ import (
 type lastFile struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
+	URL  string `json:"url,omitempty"`
+	User string `json:"user,omitempty"`
 }
 
 // App holds the state shared by every view.
@@ -82,6 +84,11 @@ func (a *App) build() fyne.CanvasObject {
 	a.body = container.NewStack(a.openScreen.root, a.main, a.settings.root)
 	a.bg = canvas.NewRectangle(theme.Color(theme.ColorNameBackground))
 	a.refreshAll()
+	go func() {
+		for range time.Tick(30 * time.Second) {
+			fyne.Do(a.autoSync)
+		}
+	}()
 	return container.NewStack(a.bg, container.New(footerLayout{}, a.body, a.foot.root))
 }
 
@@ -176,10 +183,10 @@ func (a *App) rememberFile(name, path string) {
 	a.saveLast()
 }
 
-func (a *App) forgetFile(path string) {
+func (a *App) forgetFile(path, url string) {
 	var out []lastFile
 	for _, f := range a.last {
-		if f.Path != path {
+		if f.Path != path || f.URL != url {
 			out = append(out, f)
 		}
 	}
@@ -264,6 +271,16 @@ func canWritePath() bool {
 
 // save writes the vault to its file, or asks for a place when it has none.
 func (a *App) save(v *Vault, saveAs bool) {
+	if v.Remote != nil && !saveAs {
+		a.syncVault(v, func(err error) {
+			if err != nil {
+				a.showError("Error saving file", err)
+				return
+			}
+			a.toast("Saved " + v.Name)
+		})
+		return
+	}
 	data, err := v.Encode()
 	if err != nil {
 		a.showError("Error saving file", err)

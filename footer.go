@@ -54,7 +54,9 @@ func (f *footerView) refresh() {
 		nameLabel := newCLabel(name, theme.ColorNameForeground)
 		nameLabel.Natural = true
 		items := []fyne.CanvasObject{widget.NewIcon(icon), nameLabel}
-		if v.Modified {
+		if v.syncing {
+			items = append(items, widget.NewIcon(iconSpinner))
+		} else if v.Modified {
 			items = append(items, widget.NewIcon(iconDot))
 		}
 		r := newTapRow(container.NewHBox(items...), nil)
@@ -87,6 +89,19 @@ func (f *footerView) refresh() {
 func (f *footerView) fileMenu(v *Vault, anchor fyne.CanvasObject) {
 	a := f.a
 	var items []*fyne.MenuItem
+	if v.Remote != nil {
+		items = append(items, fyne.NewMenuItem("Sync", func() {
+			a.syncVault(v, func(err error) {
+				if err != nil {
+					a.showError("Error syncing", err)
+					return
+				}
+				a.toast("Synced " + v.Name)
+			})
+		}))
+	} else if !v.Demo {
+		items = append(items, fyne.NewMenuItem("Save to WebDAV…", func() { a.saveToWebDAV(v) }))
+	}
 	if !v.Demo {
 		items = append(items, fyne.NewMenuItem("Save", func() { a.save(v, false) }))
 		items = append(items, fyne.NewMenuItem("Save as…", func() { a.save(v, true) }))

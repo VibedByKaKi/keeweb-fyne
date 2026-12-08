@@ -1,6 +1,8 @@
 package main
 
 import (
+	"time"
+
 	"image/color"
 
 	"fyne.io/fyne/v2"
@@ -33,6 +35,7 @@ func (m *menuView) item(icon fyne.Resource, title string, selected bool, indent 
 	var content fyne.CanvasObject = container.NewBorder(nil, nil, container.NewHBox(sized(indent, 1, canvas.NewRectangle(color.Transparent)), widget.NewIcon(icon)), nil, label)
 	r := newTapRow(content, tap)
 	r.Selected = selected
+	r.SelName = ColorNameMenuSelected
 	r.MinHeight = menuItemHeight
 	r.Pad = fyne.NewSize(9, 2)
 	return r
@@ -152,6 +155,7 @@ func (m *menuView) groupMenu(g *Group, anchor fyne.CanvasObject) {
 					return
 				}
 				g.Name = name
+				g.Modified = time.Now()
 				g.Vault.setModified()
 				if g.Parent == nil {
 					g.Vault.Name = name
@@ -170,6 +174,7 @@ func (m *menuView) groupMenu(g *Group, anchor fyne.CanvasObject) {
 				}
 			}
 			moveEntriesToTrash(g)
+			g.Vault.forgetGroupIDs(g)
 			g.Vault.setModified()
 			a.setFilter(Filter{Kind: filterGroup, Group: parent, Vault: parent.Vault})
 			a.foot.refresh()
@@ -219,6 +224,7 @@ func (m *menuView) colorsRow() *tapRow {
 	row.MinHeight = menuItemHeight
 	row.Pad = fyne.NewSize(9, 2)
 	row.Selected = title.Selected
+	row.SelName = ColorNameMenuSelected
 	row.OnHover = func(in bool) {
 		if a.isMobile() {
 			return

@@ -19,6 +19,8 @@ type pendingFile struct {
 	name string
 	path string
 	data []byte
+	web  *WebDAV
+	rev  string
 }
 
 // openScreen is the first screen: the Open, New, Demo and More icons and the password field.
@@ -110,6 +112,7 @@ func newOpenScreen(a *App) *openScreen {
 		tile(theme.MoreHorizontalIcon(), "More", s.toggleMore),
 	)
 	s.lower = container.New(&rowLayout{Gap: 0, Stretch: -1},
+		tile(iconServer, "WebDAV", func() { a.openWebDAV(WebDAV{URL: "https://"}) }),
 		tile(iconBolt, "Generate", func() { a.showGenerator() }),
 		tile(theme.SettingsIcon(), "Settings", func() { a.toggleSettings() }),
 	)
@@ -195,10 +198,14 @@ func (s *openScreen) refreshLast() {
 		f := f
 		name := widget.NewLabel(f.Name)
 		del := newIconButton(theme.CancelIcon(), func() {
-			s.a.forgetFile(f.Path)
+			s.a.forgetFile(f.Path, f.URL)
 			s.refreshLast()
 		})
 		row := newTapRow(container.NewBorder(nil, nil, widget.NewIcon(iconLock), del, name), func() {
+			if f.URL != "" {
+				s.a.openWebDAV(WebDAV{URL: f.URL, User: f.User})
+				return
+			}
 			s.setFile(&pendingFile{name: f.Name, path: f.Path})
 		})
 		row.Pad = fyne.NewSize(8, 2)
@@ -308,6 +315,9 @@ func (s *openScreen) openSelected() {
 			name := strings.TrimSuffix(f.name, filepath.Ext(f.name))
 			v, err = OpenVault(name, f.path, data, password, key)
 		}
+		if err == nil && f.web != nil {
+			v.Remote, v.Rev = f.web, f.rev
+		}
 		fyne.Do(func() {
 			if err != nil {
 				s.fail(errorText(err))
@@ -316,7 +326,11 @@ func (s *openScreen) openSelected() {
 			s.busy = false
 			s.enter.SetIcon(iconEnter)
 			s.pass.Enable()
-			s.a.rememberFile(v.Name, f.path)
+			if f.web != nil {
+				s.a.rememberRemote(v.Name, *f.web)
+			} else {
+				s.a.rememberFile(v.Name, f.path)
+			}
 			s.reset()
 			s.a.addVault(v)
 		})

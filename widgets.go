@@ -39,6 +39,7 @@ type tapRow struct {
 	MinHeight float32
 	hovered   bool
 	NoHover   bool
+	SelName   fyne.ThemeColorName
 }
 
 func newTapRow(content fyne.CanvasObject, onTap func()) *tapRow {
@@ -122,7 +123,11 @@ func (t *tapRowRenderer) MinSize() fyne.Size {
 func (t *tapRowRenderer) Refresh() {
 	switch {
 	case t.r.Selected:
-		t.r.bg.FillColor = theme.Color(theme.ColorNameSelection)
+		name := t.r.SelName
+		if name == "" {
+			name = theme.ColorNameSelection
+		}
+		t.r.bg.FillColor = theme.Color(name)
 	case t.r.hovered && !t.r.NoHover:
 		t.r.bg.FillColor = theme.Color(theme.ColorNameHover)
 	default:

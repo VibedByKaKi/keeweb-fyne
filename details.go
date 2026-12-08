@@ -622,14 +622,7 @@ func (d *detailsView) deleteForever(e *Entry) {
 		if !ok {
 			return
 		}
-		g := e.Group
-		for i, x := range g.Entries {
-			if x == e {
-				g.Entries = append(g.Entries[:i:i], g.Entries[i+1:]...)
-				break
-			}
-		}
-		e.Vault.setModified()
+		e.Vault.Remove(e)
 		a.selected = nil
 		a.showDetails = false
 		a.refreshAll()

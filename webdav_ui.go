@@ -1,0 +1,219 @@
+package main
+
+import (
+	"errors"
+	"strings"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/widget"
+)
+
+// askWebDAV shows the address, user and password fields that KeeWeb asks for in More, WebDAV.
+func (a *App) askWebDAV(title, confirm string, initial WebDAV, done func(WebDAV)) {
+	urlEntry := widget.NewEntry()
+	urlEntry.SetPlaceHolder("https://server/path/file.kdbx")
+	urlEntry.SetText(initial.URL)
+	user := widget.NewEntry()
+	user.SetPlaceHolder("no user")
+	user.SetText(initial.User)
+	pass := widget.NewPasswordEntry()
+	pass.SetPlaceHolder("no password")
+	pass.SetText(initial.Password)
+	form := []*widget.FormItem{
+		widget.NewFormItem("URL", urlEntry),
+		widget.NewFormItem("User", user),
+		widget.NewFormItem("Password", pass),
+	}
+	d := dialog.NewForm(title, confirm, "Cancel", form, func(ok bool) {
+		if !ok {
+			return
+		}
+		u := strings.TrimSpace(urlEntry.Text)
+		if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
+			a.showError(title, errors.New("the address must start with https://"))
+			return
+		}
+		done(WebDAV{URL: u, User: strings.TrimSpace(user.Text), Password: pass.Text})
+	}, a.win)
+	d.Resize(fyne.NewSize(380, d.MinSize().Height))
+	d.Show()
+}
+
+// openWebDAV downloads a file from a server and asks for its master password on the open screen.
+func (a *App) openWebDAV(initial WebDAV) {
+	a.askWebDAV("WebDAV", "Open", initial, func(w WebDAV) {
+		a.toast("Downloading")
+		go func() {
+			data, rev, err := w.Load()
+			fyne.Do(func() {
+				if err != nil {
+					a.showError("Error opening file", err)
+					return
+				}
+				a.openScreen.setFile(&pendingFile{name: w.nameOf(), data: data, web: &w, rev: rev})
+			})
+		}()
+	})
+}
+
+// saveToWebDAV uploads a vault as a new file on a server and keeps it in sync from then on.
+func (a *App) saveToWebDAV(v *Vault) {
+	a.askWebDAV("Save to WebDAV", "Save", WebDAV{URL: "https://"}, func(w WebDAV) {
+		old, oldRev := v.Remote, v.Rev
+		v.Remote, v.Rev = &w, ""
+		v.Modified = true
+		a.syncVault(v, func(err error) {
+			if err != nil {
+				v.Remote, v.Rev = old, oldRev
+				if errors.Is(err, errRevConflict) {
+					err = errors.New("a file with this address exists already")
+				}
+				a.showError("Error saving file", err)
+				return
+			}
+			a.rememberRemote(v.Name, w)
+			a.toast("Saved " + v.Name)
+		})
+	})
+}
+
+func (a *App) rememberRemote(name string, w WebDAV) {
+	var out []lastFile
+	out = append(out, lastFile{Name: name, URL: w.URL, User: w.User})
+	for _, f := range a.last {
+		if f.URL != w.URL && len(out) < 5 {
+			out = append(out, f)
+		}
+	}
+	a.last = out
+	a.saveLast()
+}
+
+// syncVault uploads the changes of a vault on a server, or pulls the newer copy when there are none.
+// The network runs in the background. The model is only touched on the interface thread.
+func (a *App) syncVault(v *Vault, done func(error)) {
+	if v.Remote == nil || v.syncing {
+		return
+	}
+	v.syncing = true
+	a.foot.refresh()
+	finish := func(err error) {
+		v.syncing = false
+		a.foot.refresh()
+		if done != nil {
+			done(err)
+		}
+	}
+	var step func(attempt int)
+	step = func(attempt int) {
+		if attempt > 3 {
+			finish(errRevConflict)
+			return
+		}
+		remote, rev := *v.Remote, v.Rev
+		if !v.Modified && rev != "" {
+			go func() {
+				cur, err := remote.Stat()
+				var fresh *Vault
+				var newRev string
+				if err == nil && cur != rev {
+					var data []byte
+					data, newRev, err = remote.Load()
+					if err == nil {
+						fresh, err = OpenVault(v.Name, v.Path, data, v.Password, v.KeyFile)
+					}
+				}
+				fyne.Do(func() {
+					if err == nil && fresh != nil {
+						v.replaceFrom(fresh)
+						v.Rev = newRev
+						a.rebind()
+					}
+					finish(err)
+				})
+			}()
+			return
+		}
+		data, err := v.Encode()
+		if err != nil {
+			finish(err)
+			return
+		}
+		go func() {
+			newRev, err := remote.Save(data, rev)
+			if errors.Is(err, errRevConflict) && rev != "" {
+				rdata, rrev, e := remote.Load()
+				var fresh *Vault
+				if e == nil {
+					fresh, e = OpenVault(v.Name, v.Path, rdata, v.Password, v.KeyFile)
+				}
+				fyne.Do(func() {
+					if e != nil {
+						finish(e)
+						return
+					}
+					v.Merge(fresh)
+					v.Rev, v.Modified = rrev, true
+					a.rebind()
+					step(attempt + 1)
+				})
+				return
+			}
+			fyne.Do(func() {
+				if err != nil {
+					finish(err)
+					return
+				}
+				v.Rev, v.Modified, v.Created = newRev, false, false
+				finish(nil)
+			})
+		}()
+	}
+	step(0)
+}
+
+// rebind keeps the selection and the menu filter after a merge replaced or removed objects, then redraws.
+func (a *App) rebind() {
+	var sel string
+	if a.selected != nil {
+		sel = a.selected.ID()
+	}
+	var grp string
+	if a.filter.Group != nil {
+		grp = a.filter.Group.ID()
+	}
+	a.selected = nil
+	for _, v := range a.vaults {
+		groups, entries := v.index()
+		for _, e := range entries {
+			if sel != "" && e.ID() == sel {
+				a.selected = e
+			}
+		}
+		if grp != "" && a.filter.Vault == v {
+			a.filter.Group = nil
+			for _, g := range groups {
+				if g.ID() == grp {
+					a.filter.Group = g
+				}
+			}
+			if a.filter.Group == nil {
+				a.filter = Filter{Kind: filterAll}
+			}
+		}
+	}
+	if a.selected == nil {
+		a.showDetails = false
+	}
+	a.refreshAll()
+}
+
+// autoSync pulls the changes made on other devices, like a second copy of the app.
+func (a *App) autoSync() {
+	for _, v := range a.vaults {
+		if v.Remote != nil && !v.Modified {
+			a.syncVault(v, nil)
+		}
+	}
+}

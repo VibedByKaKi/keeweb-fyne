@@ -35,11 +35,21 @@ jobs:
           for i in 1 2 3; do timeout 400 sudo apt-get install -y libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev \
             squashfs-tools libx11-6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 \
             libxkbcommon0 libxkbcommon-x11-0 libxcb1 libice6 libsm6 libwayland-client0 libwayland-cursor0 libwayland-egl1 && break; done
+      - name: Start a WebDAV server
+        run: |
+          docker run -d --name webdav -p 18080:80 -e AUTH_TYPE=Basic -e USERNAME=kw -e PASSWORD=secret bytemark/webdav
+          for i in $(seq 30); do curl -s -o /dev/null -u kw:secret http://127.0.0.1:18080/ && break; sleep 1; done
       - name: Vet and test
+        env:
+          KW_WEBDAV: http://127.0.0.1:18080
+          KW_WEBDAV_USER: kw
+          KW_WEBDAV_PASS: secret
         run: |
           go mod tidy
           go vet ./...
-          SHOTS_DIR="$PWD/shots" go test ./...
+          set -o pipefail
+          SHOTS_DIR="$PWD/shots" go test -v ./... 2>&1 | tee test.log
+          grep -E "^(--- |ok|FAIL|PASS)" test.log
       - name: Build
         run: go build -ldflags "-s -w" -o keeweb .
       - name: DEB

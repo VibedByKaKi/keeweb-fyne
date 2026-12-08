@@ -1,7 +1,6 @@
 package main
 
 import (
-	"image/color"
 	"net/url"
 	"strings"
 
@@ -13,16 +12,6 @@ import (
 )
 
 const appVersion = "1.0.0"
-
-// variantTheme forces the light or dark variant of the default Fyne theme.
-type variantTheme struct {
-	fyne.Theme
-	variant fyne.ThemeVariant
-}
-
-func (t *variantTheme) Color(n fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
-	return t.Theme.Color(n, t.variant)
-}
 
 // settingsView replaces the list and details with the settings panel.
 type settingsView struct {
@@ -56,6 +45,7 @@ func (s *settingsView) item(title string, section string, icon fyne.Resource) fy
 		s.refresh()
 	})
 	r.Selected = s.section == section
+	r.SelName = ColorNameMenuSelected
 	r.MinHeight = menuItemHeight
 	return inset(r)
 }
@@ -104,7 +94,7 @@ func (s *settingsView) refresh() {
 
 func (s *settingsView) general() fyne.CanvasObject {
 	a := s.a
-	themeSel := widget.NewSelect([]string{"System", "Dark", "Light"}, func(v string) {
+	themeSel := widget.NewSelect(themeNames(), func(v string) {
 		a.fa.Preferences().SetString("theme", v)
 		applyTheme(a.fa, v)
 		a.refreshAll()
@@ -143,17 +133,6 @@ func (s *settingsView) general() fyne.CanvasObject {
 		widget.NewFormItem("Clear clipboard", clip),
 		widget.NewFormItem("Sort entries by", sortSel),
 	)
-}
-
-func applyTheme(fa fyne.App, v string) {
-	switch v {
-	case "Dark":
-		fa.Settings().SetTheme(&variantTheme{Theme: theme.DefaultTheme(), variant: theme.VariantDark})
-	case "Light":
-		fa.Settings().SetTheme(&variantTheme{Theme: theme.DefaultTheme(), variant: theme.VariantLight})
-	default:
-		fa.Settings().SetTheme(theme.DefaultTheme())
-	}
 }
 
 func (s *settingsView) shortcuts() fyne.CanvasObject {
