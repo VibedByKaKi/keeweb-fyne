@@ -30,6 +30,9 @@ The AppImage needs glibc 2.39 or newer and FUSE. Run `chmod +x` on it after down
 
 - **WebDAV.** More, WebDAV opens a file from a server, and the file menu has Sync and Save to WebDAV. The revision is the `Last-Modified` and `ETag` of the file, saves go through a temporary file and a `MOVE` like in KeeWeb, and a save that finds a newer file merges it first. The newer edit of an entry wins, entries added on either side are kept, and deletions are applied. Open files pull the changes of other copies every 30 seconds.
 - **Themes.** Settings, General has the twelve KeeWeb themes (Dark, Light, Dark blue, Light blue, Dark brown, Light brown, Terminal, Terminal light, High contrast, Dark contrast, Solarized dark, Solarized light) next to the Fyne default. `TestThemesMatchKeeWeb` compares their colors with the CSS variables that app.keeweb.info computes for each theme.
+- **Keyboard.** The KeeWeb shortcuts work, listed under Settings, Shortcuts. In the web build `Alt+L` locks the file, and the browser keeps Ctrl+R, Ctrl+Shift+I and the other shortcuts the app does not use. Home, End and Enter work in every input.
+- **Phones.** Every input shows a bar under it with Home, the arrows, End, a selection toggle, select all, cut, copy and paste, because the Android keyboard has none of these.
+- **Errors.** Error dialogs stay until closed and their text can be selected and copied.
 - **One-time codes.** An entry with an `otp` field shows its current code.
 
 Not implemented: other cloud storages, plugins, auto-type and YubiKey. Without a KeeWeb theme the styling is the Fyne default.
