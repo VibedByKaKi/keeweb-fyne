@@ -2,6 +2,7 @@ package main
 
 import (
 	"image/color"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -235,6 +236,8 @@ type blurEntry struct {
 	widget.Entry
 	OnBlur  func()
 	hideBar func()
+	// barPending is set between a focus change and the edit bar showing.
+	barPending bool
 }
 
 // editBarHook shows the phone edit bar for an entry and returns the function that hides it. The app sets it.
@@ -242,9 +245,20 @@ var editBarHook func(*blurEntry) func()
 
 func (e *blurEntry) FocusGained() {
 	e.Entry.FocusGained()
-	if editBarHook != nil && e.hideBar == nil {
-		e.hideBar = editBarHook(e)
+	if editBarHook == nil || e.hideBar != nil || e.barPending {
+		return
 	}
+	// A popup shown while the focus is changing takes the focus away, so show it once the change is done.
+	e.barPending = true
+	go func() {
+		time.Sleep(80 * time.Millisecond)
+		fyne.Do(func() {
+			e.barPending = false
+			if c := fyne.CurrentApp().Driver().CanvasForObject(e); c != nil && c.Focused() == e && e.hideBar == nil {
+				e.hideBar = editBarHook(e)
+			}
+		})
+	}()
 }
 
 func newBlurEntry() *blurEntry {
