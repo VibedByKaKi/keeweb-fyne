@@ -222,7 +222,7 @@ func (v *Vault) readEntry(raw gokeepasslib.Entry, g *Group) *Entry {
 		URL: raw.GetContent("URL"), Notes: raw.GetContent("Notes"),
 		Created: timeOf(raw.Times.CreationTime), Updated: timeOf(raw.Times.LastModificationTime),
 		Expires: raw.Times.Expires.Bool, Expiry: timeOf(raw.Times.ExpiryTime),
-		History: len(raw.Histories)}
+		History: historyCount(raw)}
 	for i := range raw.Binaries {
 		if bin := raw.Binaries[i].Find(v.db); bin != nil {
 			if data, err := bin.GetContentBytes(); err == nil {
@@ -640,4 +640,13 @@ func sortEntries(list []*Entry, by string) {
 		}
 		return less(list[i], list[j])
 	})
+}
+
+// historyCount counts the saved states, as the "records" field of KeeWeb does.
+func historyCount(raw gokeepasslib.Entry) int {
+	n := 0
+	for _, h := range raw.Histories {
+		n += len(h.Entries)
+	}
+	return n
 }

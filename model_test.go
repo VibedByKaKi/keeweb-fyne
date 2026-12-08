@@ -261,3 +261,15 @@ func TestTOTP(t *testing.T) {
 		t.Fatalf("got %q, %v", code, err)
 	}
 }
+
+func TestDemoHistoryCount(t *testing.T) {
+	v, err := OpenDemo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range v.AllEntries() {
+		if e.Title == "Apple ID" && e.History != 4 {
+			t.Errorf("Apple ID has %d history records, KeeWeb shows 4", e.History)
+		}
+	}
+}

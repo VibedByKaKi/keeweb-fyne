@@ -532,7 +532,7 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 }
 
 func (d *detailsView) addField(e *Entry) fyne.CanvasObject {
-	hint := newCLabel("click to add a new field", theme.ColorNamePlaceHolder)
+	hint := newCLabel("", theme.ColorNamePlaceHolder)
 	row := newTapRow(hint, func() {
 		if e.Group.Trash {
 			return
@@ -548,6 +548,17 @@ func (d *detailsView) addField(e *Entry) fyne.CanvasObject {
 		})
 	})
 	row.Pad = fyne.NewSize(2, 0)
+	// KeeWeb shows the hint only while the pointer is over the row.
+	row.OnHover = func(in bool) {
+		if in {
+			hint.SetText("click to add a new field")
+		} else {
+			hint.SetText("")
+		}
+	}
+	if d.a.isMobile() {
+		hint.SetText("")
+	}
 	more := newCLabel("more…", theme.ColorNamePlaceHolder)
 	more.TrailAlign = true
 	return container.New(fieldLayout{}, newTapRowStatic(more), row)
