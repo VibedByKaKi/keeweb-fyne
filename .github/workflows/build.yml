@@ -28,11 +28,13 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version: stable }
       - name: Build dependencies
+        timeout-minutes: 15
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev \
+          # A stalled mirror hangs apt, so retry with a time limit.
+          for i in 1 2 3; do timeout 120 sudo apt-get update && break; done
+          for i in 1 2 3; do timeout 400 sudo apt-get install -y libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev \
             squashfs-tools libx11-6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 \
-            libxkbcommon0 libxkbcommon-x11-0 libxcb1 libice6 libsm6 libwayland-client0 libwayland-cursor0 libwayland-egl1
+            libxkbcommon0 libxkbcommon-x11-0 libxcb1 libice6 libsm6 libwayland-client0 libwayland-cursor0 libwayland-egl1 && break; done
       - name: Vet and test
         run: |
           go mod tidy
