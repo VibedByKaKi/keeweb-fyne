@@ -190,8 +190,13 @@ func (s *settingsView) general() fyne.CanvasObject {
 
 	cur := prefs.StringWithFallback("theme", "System")
 	cards := container.NewGridWrap(fyne.NewSize(130, 96))
-	for _, k := range kwThemes {
-		k := k
+	// KeeWeb lists the themes in this order.
+	order := []string{"Dark", "Light", "Solarized dark", "Solarized light", "Dark blue", "Light blue", "Dark brown", "Light brown", "Terminal", "Terminal light", "Dark contrast", "High contrast"}
+	for _, n := range order {
+		k := themeByName(n)
+		if k == nil {
+			continue
+		}
 		cards.Add(s.themeCard(k.Name, cur == k.Name, func() {
 			prefs.SetString("theme", k.Name)
 			applyTheme(a.fa, k.Name)
