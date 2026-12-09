@@ -280,6 +280,19 @@ func (e *blurEntry) showBar() {
 	}()
 }
 
+func newBlurEntry() *blurEntry {
+	e := &blurEntry{}
+	e.ExtendBaseWidget(e)
+	return e
+}
+
+func newBlurPassword() *blurEntry {
+	e := &blurEntry{}
+	e.Password = true
+	e.ExtendBaseWidget(e)
+	return e
+}
+
 // TypedShortcut sends the app shortcuts, such as Ctrl+S, on to the app, like they work when no entry has the focus.
 func (e *blurEntry) TypedShortcut(s fyne.Shortcut) {
 	if cs, ok := s.(*desktop.CustomShortcut); ok && shortcutHook != nil && shortcutHook(cs) {
