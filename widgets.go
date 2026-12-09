@@ -245,6 +245,25 @@ var editBarHook func(*blurEntry) func()
 
 func (e *blurEntry) FocusGained() {
 	e.Entry.FocusGained()
+	// The bar may be left over from an earlier focus that ended without FocusLost, so show a fresh one.
+	if e.hideBar != nil {
+		e.hideBar()
+		e.hideBar = nil
+	}
+	e.showBar()
+}
+
+// Tapped shows the bar again when a tap on a focused entry finds it gone.
+func (e *blurEntry) Tapped(ev *fyne.PointEvent) {
+	e.Entry.Tapped(ev)
+	if e.hideBar != nil {
+		e.hideBar()
+		e.hideBar = nil
+	}
+	e.showBar()
+}
+
+func (e *blurEntry) showBar() {
 	if editBarHook == nil || e.hideBar != nil || e.barPending {
 		return
 	}
@@ -259,19 +278,6 @@ func (e *blurEntry) FocusGained() {
 			}
 		})
 	}()
-}
-
-func newBlurEntry() *blurEntry {
-	e := &blurEntry{}
-	e.ExtendBaseWidget(e)
-	return e
-}
-
-func newBlurPassword() *blurEntry {
-	e := &blurEntry{}
-	e.Password = true
-	e.ExtendBaseWidget(e)
-	return e
 }
 
 // TypedShortcut sends the app shortcuts, such as Ctrl+S, on to the app, like they work when no entry has the focus.
