@@ -30,7 +30,7 @@ func (a *App) installShortcuts() {
 	c := a.win.Canvas()
 	add := func(name fyne.KeyName, mod fyne.KeyModifier, fn func()) {
 		a.shortcuts[shortcutKey{name, mod}] = fn
-		c.AddShortcut(&desktop.CustomShortcut{KeyName: name, Modifier: mod}, func(fyne.Shortcut) { fn() })
+		c.AddShortcut(&desktop.CustomShortcut{KeyName: name, Modifier: mod}, func(fyne.Shortcut) { debugLog("shortcut " + string(name)); fn() })
 	}
 	ready := func() bool { return a.hasVaults() && a.panel == "" && a.main.Visible() }
 
@@ -99,6 +99,7 @@ func (a *App) installShortcuts() {
 	})
 	// With no field focused, the arrow keys move through the list, Escape clears the search and typing starts one.
 	c.SetOnTypedKey(func(k *fyne.KeyEvent) {
+		debugLog("typed key " + string(k.Name))
 		if !ready() {
 			return
 		}
