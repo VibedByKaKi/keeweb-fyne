@@ -192,10 +192,42 @@ edit("app/GoNativeActivity.java", "	private EditText mTextEdit;\n", """	private 
 					&& keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z;
 		}
 
+		// The modifier keys that are down, for keyboards that send them as keys of their own.
+		private int heldMeta = 0;
+
+		private void trackModifier(int keyCode, boolean down) {
+			int bit = 0;
+			switch (keyCode) {
+				case KeyEvent.KEYCODE_SHIFT_LEFT:
+				case KeyEvent.KEYCODE_SHIFT_RIGHT:
+					bit = KeyEvent.META_SHIFT_ON;
+					break;
+				case KeyEvent.KEYCODE_CTRL_LEFT:
+				case KeyEvent.KEYCODE_CTRL_RIGHT:
+					bit = KeyEvent.META_CTRL_ON;
+					break;
+				case KeyEvent.KEYCODE_ALT_LEFT:
+				case KeyEvent.KEYCODE_ALT_RIGHT:
+					bit = KeyEvent.META_ALT_ON;
+					break;
+				case KeyEvent.KEYCODE_META_LEFT:
+				case KeyEvent.KEYCODE_META_RIGHT:
+					bit = KeyEvent.META_META_ON;
+					break;
+			}
+			if (down) {
+				heldMeta |= bit;
+			} else {
+				heldMeta &= ~bit;
+			}
+		}
+
 		@Override
 		public boolean onKeyDown(int keyCode, KeyEvent event) {
-			if (isEditingKey(keyCode, event.getMetaState())) {
-				goNativeActivity.keyFromJava(keyCode, event.getMetaState());
+			trackModifier(keyCode, true);
+			int meta = event.getMetaState() | heldMeta;
+			if (isEditingKey(keyCode, meta)) {
+				goNativeActivity.keyFromJava(keyCode, meta);
 				return true;
 			}
 			return super.onKeyDown(keyCode, event);
@@ -203,7 +235,8 @@ edit("app/GoNativeActivity.java", "	private EditText mTextEdit;\n", """	private 
 
 		@Override
 		public boolean onKeyUp(int keyCode, KeyEvent event) {
-			if (isEditingKey(keyCode, event.getMetaState())) {
+			trackModifier(keyCode, false);
+			if (isEditingKey(keyCode, event.getMetaState() | heldMeta)) {
 				return true;
 			}
 			return super.onKeyUp(keyCode, event);
