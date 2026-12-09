@@ -26,6 +26,12 @@ script = r"""
 				window.addEventListener('keydown', function (e) {
 					var k = (e.key || '').toLowerCase();
 					if (/^f([1-9]|1[0-2])$/.test(k)) { e.stopImmediatePropagation(); return; }
+					// Fyne names a letter key only when Ctrl is held, so Alt+letter reaches it as Ctrl+Alt+letter.
+					if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && mine.alt.indexOf(k) >= 0) {
+						e.stopImmediatePropagation(); e.preventDefault();
+						document.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, keyCode: e.keyCode, which: e.which, altKey: true, ctrlKey: true, repeat: e.repeat, bubbles: true, cancelable: true }));
+						return;
+					}
 					if (e.getModifierState && e.getModifierState('AltGraph')) { return; }
 					var ctrl = e.ctrlKey || e.metaKey;
 					if (ctrl && e.altKey) { return; }

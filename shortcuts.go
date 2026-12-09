@@ -27,10 +27,14 @@ func (a *App) installShortcuts() {
 	a.shortcuts = map[shortcutKey]func(){}
 	cmd := fyne.KeyModifierShortcutDefault
 	alt := fyne.KeyModifierAlt
+	if isWeb() {
+		// The browser driver names a letter key only when Ctrl is held, so scripts/patch-web.py sends Alt+letter as Ctrl+Alt+letter.
+		alt |= fyne.KeyModifierControl
+	}
 	c := a.win.Canvas()
 	add := func(name fyne.KeyName, mod fyne.KeyModifier, fn func()) {
 		a.shortcuts[shortcutKey{name, mod}] = fn
-		c.AddShortcut(&desktop.CustomShortcut{KeyName: name, Modifier: mod}, func(fyne.Shortcut) { debugLog("shortcut " + string(name)); fn() })
+		c.AddShortcut(&desktop.CustomShortcut{KeyName: name, Modifier: mod}, func(fyne.Shortcut) { fn() })
 	}
 	ready := func() bool { return a.hasVaults() && a.panel == "" && a.main.Visible() }
 
@@ -98,11 +102,7 @@ func (a *App) installShortcuts() {
 		}
 	})
 	// With no field focused, the arrow keys move through the list, Escape clears the search and typing starts one.
-	if dc, ok := c.(desktop.Canvas); ok {
-		dc.SetOnKeyDown(func(k *fyne.KeyEvent) { debugLog("key down " + string(k.Name)) })
-	}
 	c.SetOnTypedKey(func(k *fyne.KeyEvent) {
-		debugLog("typed key " + string(k.Name))
 		if !ready() {
 			return
 		}

@@ -47,5 +47,3 @@ func init() {
 	offset := js.Global().Get("Date").New().Call("getTimezoneOffset").Int()
 	time.Local = time.FixedZone("browser", -offset*60)
 }
-
-func debugLog(msg string) { js.Global().Get("console").Call("log", "kw: "+msg) }
