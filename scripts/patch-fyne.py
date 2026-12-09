@@ -53,7 +53,6 @@ edit("app/android.go", """	k := key.Event{
 		Code: convAndroidKeyCode(int32(C.AKeyEvent_getKeyCode(e))),
 	}
 """, """	code := int32(C.AKeyEvent_getKeyCode(e))
-	log.Printf("kwkey code=%d meta=%d dev=%d action=%d", code, int32(C.AKeyEvent_getMetaState(e)), int32(deviceID), int32(C.AKeyEvent_getAction(e)))
 	trackModifier(code, int32(C.AKeyEvent_getAction(e)))
 	k := androidKeyEvent(code, int32(C.AKeyEvent_getMetaState(e)))
 	k.Rune = rune(C.getKeyRune(env, e))
@@ -235,7 +234,6 @@ edit("app/GoNativeActivity.java", "	private EditText mTextEdit;\n", """	private 
 
 		@Override
 		public boolean onKeyDown(int keyCode, KeyEvent event) {
-			Log.i("Fyne", "kwjava down " + keyCode + " meta " + event.getMetaState() + " dev " + event.getDeviceId());
 			trackModifier(keyCode, true);
 			int meta = event.getMetaState() | heldMeta;
 			if (isEditingKey(keyCode, meta)) {
