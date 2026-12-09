@@ -10,6 +10,10 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
+// barEntry is the entry that has the edit bar. The bar is a popup, and the canvas sends typing to its focus, which is
+// empty, so the app hands typed runes and keys on to this entry.
+var barEntry *blurEntry
+
 // showEditBar shows the cursor and selection buttons of a keyboard that has none, under the field that is being
 // edited: Home, the arrows, End, Select all, Cut, Copy and Paste, and a Select toggle that extends the selection while
 // the cursor moves. It is a popup, because a tap on a normal button would take the focus away from the field.
@@ -66,7 +70,11 @@ func (a *App) showEditBar(e *blurEntry) func() {
 		y = pos.Y - pop.MinSize().Height - 2
 	}
 	pop.ShowAtPosition(fyne.NewPos(x, y))
+	barEntry = e
 	return func() {
+		if barEntry == e {
+			barEntry = nil
+		}
 		if shifted {
 			e.KeyUp(&fyne.KeyEvent{Name: desktop.KeyShiftLeft})
 		}
