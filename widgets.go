@@ -236,8 +236,8 @@ type blurEntry struct {
 	widget.Entry
 	OnBlur  func()
 	hideBar func()
-	// barPending is set between a focus change and the edit bar showing.
-	barPending bool
+	// barPending is set between a focus change and the edit bar showing, and refocusing while the bar takes the focus back.
+	barPending, refocusing bool
 }
 
 // editBarHook shows the phone edit bar for an entry and returns the function that hides it. The app sets it.
@@ -245,6 +245,9 @@ var editBarHook func(*blurEntry) func()
 
 func (e *blurEntry) FocusGained() {
 	e.Entry.FocusGained()
+	if e.refocusing {
+		return
+	}
 	// The bar may be left over from an earlier focus that ended without FocusLost, so show a fresh one.
 	if e.hideBar != nil {
 		e.hideBar()
@@ -275,6 +278,12 @@ func (e *blurEntry) showBar() {
 			e.barPending = false
 			if c := fyne.CurrentApp().Driver().CanvasForObject(e); c != nil && c.Focused() == e && e.hideBar == nil {
 				e.hideBar = editBarHook(e)
+				// Showing the popup can leave the canvas with no focused widget, and typing would then start a search.
+				if c.Focused() != e {
+					e.refocusing = true
+					c.Focus(e)
+					e.refocusing = false
+				}
 			}
 		})
 	}()
