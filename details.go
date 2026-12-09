@@ -176,13 +176,11 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 		}
 		box.Add(o)
 	}
+	if issue := d.issueFor(e); issue != "" {
+		fields.Add(d.issueBanner(e, issue))
+	}
 	rows(fields, d.textField(e, "User", e.User, false, false, func(v string) { e.User = v }, "UserName"))
 	rows(fields, d.passwordField(e))
-	for _, issue := range auditIssues(e, a.auditOptions()) {
-		w := newCLabel(issue, theme.ColorNameError)
-		w.Natural = true
-		rows(fields, container.New(fieldLayout{}, widget.NewLabel(""), w))
-	}
 	rows(fields, d.textField(e, "Website", e.URL, false, false, func(v string) { e.URL = v }, "URL"))
 	rows(fields, d.textField(e, "Notes", e.Notes, true, false, func(v string) { e.Notes = v }, "Notes"))
 	rows(fields, d.textField(e, "Tags", strings.Join(e.Tags, ", "), false, false, func(v string) { e.Tags = splitTags(v) }, "Tags"))
@@ -490,7 +488,17 @@ func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
 	gen := newIconButton(iconBolt, nil)
 	gen.Pad = 2
 	gen.Hide()
-	box, _, _ := d.valueBox(e, e.Password, false, true, shown, func(v string) { e.Password = v }, nil, func(on bool) {
+	box, _, _ := d.valueBox(e, e.Password, false, true, shown, func(v string) {
+		before := d.issueFor(e)
+		e.Password = v
+		if d.issueFor(e) != before {
+			// The warning changes, so draw the entry again once the field has finished.
+			go func() {
+				time.Sleep(60 * time.Millisecond)
+				fyne.Do(d.refresh)
+			}()
+		}
+	}, nil, func(on bool) {
 		if on {
 			gen.Show()
 		} else {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -58,6 +59,9 @@ type App struct {
 	bg         *canvas.Rectangle
 
 	shortcuts map[shortcutKey]func()
+
+	// lastAction is when the user last did something, as unix nanoseconds, for the Auto lock setting.
+	lastAction atomic.Int64
 }
 
 func newApp(fa fyne.App, win fyne.Window) *App {
@@ -175,6 +179,9 @@ func (a *App) copyText(text, what string) {
 	}
 	a.fa.Clipboard().SetContent(text)
 	a.toast(what + " copied")
+	if what == "Password" && a.fa.Preferences().Bool("lockOnCopy") {
+		time.AfterFunc(300*time.Millisecond, func() { fyne.Do(a.lock) })
+	}
 	// KeeWeb clears the clipboard after a minute.
 	if !a.fa.Preferences().BoolWithFallback("clearClipboard", true) {
 		return
@@ -573,33 +580,4 @@ func (footerLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	objs[0].Resize(fyne.NewSize(size.Width, size.Height-fh))
 	objs[1].Move(fyne.NewPos(0, size.Height-fh))
 	objs[1].Resize(fyne.NewSize(size.Width, fh))
-}
-
-// autoLockOptions are the choices of the Auto lock setting and their delays.
-var autoLockOptions = []struct {
-	Label string
-	After time.Duration
-}{
-	{"Never", 0},
-	{"After 1 minute away", time.Minute},
-	{"After 5 minutes away", 5 * time.Minute},
-	{"After 15 minutes away", 15 * time.Minute},
-	{"After 1 hour away", time.Hour},
-}
-
-// watchAutoLock locks the files when the app comes back after the delay of the Auto lock setting. The app counts as
-// away while its window has no focus, or the phone shows another app.
-func (a *App) watchAutoLock() {
-	var left time.Time
-	lc := a.fa.Lifecycle()
-	lc.SetOnExitedForeground(func() { left = time.Now() })
-	lc.SetOnEnteredForeground(func() {
-		label := a.fa.Preferences().StringWithFallback("autoLock", autoLockOptions[0].Label)
-		for _, o := range autoLockOptions {
-			if o.Label == label && o.After > 0 && !left.IsZero() && time.Since(left) >= o.After {
-				fyne.Do(a.lock)
-			}
-		}
-		left = time.Time{}
-	})
 }

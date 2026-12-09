@@ -54,6 +54,7 @@ func newTapRow(content fyne.CanvasObject, onTap func()) *tapRow {
 func (r *tapRow) CreateRenderer() fyne.WidgetRenderer { return &tapRowRenderer{r: r} }
 
 func (r *tapRow) Tapped(e *fyne.PointEvent) {
+	markActive()
 	if r.OnTapAt != nil {
 		r.OnTapAt(e.Position)
 		return
@@ -70,6 +71,7 @@ func (r *tapRow) DoubleTapped(*fyne.PointEvent) {
 }
 
 func (r *tapRow) TappedSecondary(e *fyne.PointEvent) {
+	markActive()
 	if r.OnSecond != nil {
 		r.OnSecond(e.AbsolutePosition)
 	}
@@ -82,7 +84,7 @@ func (r *tapRow) MouseIn(*desktop.MouseEvent) {
 	}
 	r.Refresh()
 }
-func (r *tapRow) MouseMoved(*desktop.MouseEvent) {}
+func (r *tapRow) MouseMoved(*desktop.MouseEvent) { markActive() }
 func (r *tapRow) MouseOut() {
 	r.hovered = false
 	if r.OnHover != nil {
@@ -176,6 +178,7 @@ func (b *iconButton) iconSize() float32 {
 
 func (b *iconButton) CreateRenderer() fyne.WidgetRenderer { return &iconButtonRenderer{b: b} }
 func (b *iconButton) Tapped(*fyne.PointEvent) {
+	markActive()
 	if b.OnTap != nil {
 		b.OnTap()
 	}
@@ -184,7 +187,7 @@ func (b *iconButton) MouseIn(*desktop.MouseEvent) {
 	b.hovered = true
 	b.Refresh()
 }
-func (b *iconButton) MouseMoved(*desktop.MouseEvent) {}
+func (b *iconButton) MouseMoved(*desktop.MouseEvent) { markActive() }
 func (b *iconButton) MouseOut() {
 	b.hovered = false
 	b.Refresh()
@@ -247,6 +250,16 @@ func newBlurPassword() *blurEntry {
 	e.Password = true
 	e.ExtendBaseWidget(e)
 	return e
+}
+
+func (e *blurEntry) TypedRune(r rune) {
+	markActive()
+	e.Entry.TypedRune(r)
+}
+
+func (e *blurEntry) TypedKey(k *fyne.KeyEvent) {
+	markActive()
+	e.Entry.TypedKey(k)
 }
 
 // TypedShortcut sends the app shortcuts, such as Ctrl+S, on to the app, like they work when no entry has the focus.

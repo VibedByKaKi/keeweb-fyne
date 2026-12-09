@@ -65,6 +65,8 @@ type Entry struct {
 	History  int
 	Attach   []Attachment
 	NewEntry bool
+	// IgnoreIssues hides the password warnings of this entry. KeeWeb keeps it in the custom data as IgnorePwIssues.
+	IgnoreIssues bool
 }
 
 func (e *Entry) ID() string { return fmt.Sprintf("%x", e.uuid[:]) }
@@ -247,6 +249,11 @@ func (v *Vault) readEntry(raw gokeepasslib.Entry, g *Group) *Entry {
 		}
 	}
 	e.Color = colorFromEntry(raw)
+	for _, cd := range raw.CustomData {
+		if cd.Key == "IgnorePwIssues" {
+			e.IgnoreIssues = true
+		}
+	}
 	for _, kv := range raw.Values {
 		if !builtinKeys[kv.Key] {
 			e.Custom = append(e.Custom, Field{Key: kv.Key, Value: kv.Value.Content, Protected: kv.Value.Protected.Bool})
@@ -478,6 +485,16 @@ func (e *Entry) build() gokeepasslib.Entry {
 		keep = append(keep, gokeepasslib.ValueData{Key: f.Key, Value: v})
 	}
 	raw.Values = keep
+	var data []gokeepasslib.CustomData
+	for _, cd := range raw.CustomData {
+		if cd.Key != "IgnorePwIssues" {
+			data = append(data, cd)
+		}
+	}
+	if e.IgnoreIssues {
+		data = append(data, gokeepasslib.CustomData{Key: "IgnorePwIssues", Value: "1"})
+	}
+	raw.CustomData = data
 	raw.Binaries = nil
 	for _, att := range e.Attach {
 		bin := e.Vault.db.AddBinary(att.Data)

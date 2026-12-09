@@ -5,7 +5,6 @@ import (
 	"image/color"
 	"net/url"
 	"runtime"
-	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -207,7 +206,7 @@ func (s *settingsView) general() fyne.CanvasObject {
 			a.refreshAll()
 		}))
 	}
-	auto := widget.NewCheck("Automatically switch between light and dark theme when possible", func(v bool) {
+	auto, _ := wrapCheck("Automatically switch between light and dark theme when possible", cur == "System", func(v bool) {
 		if v {
 			prefs.SetString("theme", "System")
 		} else {
@@ -216,13 +215,11 @@ func (s *settingsView) general() fyne.CanvasObject {
 		applyTheme(a.fa, prefs.String("theme"))
 		a.refreshAll()
 	})
-	auto.Checked = cur == "System"
 
-	subgroups := widget.NewCheck("Show entries from all subgroups", func(v bool) {
+	subgroups, _ := wrapCheck("Show entries from all subgroups", !prefs.Bool("hideSubgroups"), func(v bool) {
 		prefs.SetBool("hideSubgroups", !v)
 		a.list.refresh()
 	})
-	subgroups.Checked = !prefs.Bool("hideSubgroups")
 
 	intervals := []string{"Disabled", "Every 30 seconds", "Every minute", "Every 5 minutes"}
 	sync := widget.NewSelect(intervals, func(v string) { prefs.SetString("syncInterval", v) })
@@ -233,37 +230,88 @@ func (s *settingsView) general() fyne.CanvasObject {
 		clip.Selected = "After a minute"
 	}
 	audit := a.auditOptions()
-	weak := widget.NewCheck("Warn about weak passwords", func(v bool) { prefs.SetBool("auditWeak", v); a.det.refresh() })
-	weak.Checked = audit.Weak
-	var lengths []string
-	for _, n := range auditLengths {
-		lengths = append(lengths, fmt.Sprintf("%d characters", n))
+	check := func(label, key string, on bool, after func()) fyne.CanvasObject {
+		obj, _ := wrapCheck(label, on, func(v bool) {
+			prefs.SetBool(key, v)
+			if after != nil {
+				after()
+			}
+		})
+		return obj
 	}
-	minLen := widget.NewSelect(lengths, func(v string) {
-		n, _ := strconv.Atoi(strings.Fields(v)[0])
-		prefs.SetInt("auditMinLength", n)
-		a.det.refresh()
-	})
-	minLen.Selected = fmt.Sprintf("%d characters", audit.MinLength)
-	dups := widget.NewCheck("Warn about passwords used by several entries", func(v bool) { prefs.SetBool("auditDuplicates", v); a.det.refresh() })
-	dups.Checked = audit.Duplicates
-	var lockLabels []string
-	for _, o := range autoLockOptions {
-		lockLabels = append(lockLabels, o.Label)
+	auditChanged := func() { a.det.refresh() }
+	warnings := check("Show warnings about password strength", "auditPasswords", audit.Warnings, auditChanged)
+	entropy := check("Check password length and randomness", "auditPasswordEntropy", audit.Entropy, auditChanged)
+	pins := check("Never check short numeric PIN codes, such as 123456", "excludePinsFromAudit", audit.ExcludePin, auditChanged)
+	online := check("Check passwords using an online service Have I Been Pwned", "checkPasswordsOnHIBP", audit.Online, auditChanged)
+	onlineHelp := wrapLabel("KeeWeb can check if your passwords have been previously exposed in a data breach using an online service. Your password cannot be recovered based on data sent online, however, the number of passwords checked this way may be exposed. More about your privacy when using this service can be found at haveibeenpwned.com/Passwords. If this option is enabled, the app will automatically check your passwords there.")
+	var ageLabels []string
+	for _, y := range auditAges {
+		switch y {
+		case 0:
+			ageLabels = append(ageLabels, "Don't show warnings about old passwords")
+		case 1:
+			ageLabels = append(ageLabels, "Show warnings for passwords older than one year")
+		default:
+			ageLabels = append(ageLabels, fmt.Sprintf("Show warnings for passwords older than %d years", y))
+		}
 	}
-	autoLock := widget.NewSelect(lockLabels, func(v string) { prefs.SetString("autoLock", v) })
-	autoLock.Selected = prefs.StringWithFallback("autoLock", autoLockOptions[0].Label)
-	return container.NewVBox(
+	age := widget.NewSelect(ageLabels, nil)
+	for i, y := range auditAges {
+		if y == audit.AgeYears {
+			age.Selected = ageLabels[i]
+		}
+	}
+	age.OnChanged = func(v string) {
+		for i, l := range ageLabels {
+			if l == v {
+				prefs.SetInt("auditPasswordAge", auditAges[i])
+			}
+		}
+		auditChanged()
+	}
+	var idleLabels []string
+	for _, m := range idleChoices {
+		idleLabels = append(idleLabels, idleLabel(m))
+	}
+	idle := widget.NewSelect(idleLabels, nil)
+	idle.Selected = idleLabel(prefs.IntWithFallback("idleMinutes", 15))
+	idle.OnChanged = func(v string) {
+		for i, l := range idleLabels {
+			if l == v {
+				prefs.SetInt("idleMinutes", idleChoices[i])
+			}
+		}
+	}
+	lockItems := []fyne.CanvasObject{bold("If the app is inactive:"), idle}
+	if fyne.CurrentDevice().IsMobile() {
+		lockItems = append(lockItems, check("When the app is sent to the background", "lockOnMinimize", prefs.Bool("lockOnMinimize"), nil))
+	}
+	lockItems = append(lockItems, check("On password copy", "lockOnCopy", prefs.Bool("lockOnCopy"), nil))
+	box := container.NewVBox(
 		section("Appearance", "appearance"),
 		bold("Theme:"), cards, auto, subgroups,
 		section("Function", "function"),
 		bold("Automatically save and sync periodically:"), sync,
 		bold("Clear the clipboard:"), clip,
 		section("Audit", "audit"),
-		weak, container.NewHBox(bold("Shortest good password:"), minLen), dups,
+		warnings, entropy, pins, online, onlineHelp, bold("Old passwords:"), age,
 		section("Auto lock", "autolock"),
-		bold("Lock the files when the app was in the background:"), autoLock,
 	)
+	for _, o := range lockItems {
+		box.Add(o)
+	}
+	return box
+}
+
+// wrapCheck is a check box whose text wraps, so a long text does not run off a narrow screen. Tapping the text toggles it.
+func wrapCheck(text string, checked bool, changed func(bool)) (fyne.CanvasObject, *widget.Check) {
+	c := widget.NewCheck("", changed)
+	c.Checked = checked
+	row := newTapRow(wrapLabel(text), func() { c.SetChecked(!c.Checked) })
+	row.NoHover = true
+	row.Pad = fyne.NewSize(0, 0)
+	return container.NewBorder(nil, nil, c, nil, row), c
 }
 
 func (s *settingsView) shortcuts() fyne.CanvasObject {
