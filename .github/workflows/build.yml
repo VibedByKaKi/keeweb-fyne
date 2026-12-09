@@ -94,6 +94,9 @@ jobs:
         run: go install fyne.io/tools/cmd/fyne@latest
       - name: Build
         run: |
+          go mod download
+          # Fyne on Android ignores the keys that keyboards send for editing, so the Android driver is patched.
+          python3 scripts/patch-fyne.py
           go mod tidy
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           # arm64 for phones and amd64 for the emulator. -w drops the DWARF debug information. Dropping the symbol table breaks the fyne CLI.

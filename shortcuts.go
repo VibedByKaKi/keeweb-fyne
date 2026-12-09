@@ -103,10 +103,6 @@ func (a *App) installShortcuts() {
 	})
 	// With no field focused, the arrow keys move through the list, Escape clears the search and typing starts one.
 	c.SetOnTypedKey(func(k *fyne.KeyEvent) {
-		if barEntry != nil {
-			barEntry.TypedKey(k)
-			return
-		}
 		if !ready() {
 			return
 		}
@@ -122,10 +118,6 @@ func (a *App) installShortcuts() {
 		}
 	})
 	c.SetOnTypedRune(func(r rune) {
-		if barEntry != nil {
-			barEntry.TypedRune(r)
-			return
-		}
 		if !ready() || a.list.search.Hidden {
 			return
 		}

@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""Copy Fyne to third_party/fyne-android and patch its Android driver, then point go.mod at the copy.
+
+Fyne on Android ignores the keys that an external or smart keyboard sends for editing: it has no key code for the
+arrow keys, Home and End, it drops the modifier state, and it never passes Ctrl+A, Ctrl+C, Ctrl+X and Ctrl+V on as
+shortcuts. Keyboards such as FUTO, FlorisBoard and HeliBoard send these as key events or as text context menu actions
+on the hidden EditText. This script makes all of them reach the focused entry like the desktop driver does:
+
+- arrows, Home, End, PageUp and PageDown get key codes, and the modifier state of the key event is kept
+- Ctrl+A, Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Z and Ctrl+Y become the select all, copy, cut, paste, undo and redo shortcuts
+- other Ctrl, Alt and Meta combinations become desktop.CustomShortcut, so the app shortcuts work too
+- Shift with a navigation key extends the selection of the entry
+- the cut, copy and paste key codes and the select all, cut, copy and paste actions of the hidden EditText act
+  on the Fyne entry instead of on the hidden text
+"""
+import os, shutil, subprocess, sys
+
+dest = "third_party/fyne-android"
+src = subprocess.check_output(["go", "list", "-m", "-f", "{{.Dir}}", "fyne.io/fyne/v2"], text=True).strip()
+if os.path.exists(dest):
+    shutil.rmtree(dest)
+shutil.copytree(src, dest, symlinks=True)
+for root, dirs, files in os.walk(dest):
+    for n in dirs + files:
+        p = os.path.join(root, n)
+        if not os.path.islink(p):
+            os.chmod(p, os.stat(p).st_mode | 0o200)
+os.chmod(dest, 0o755)
+
+base = dest + "/internal/driver/mobile"
+
+
+def edit(path, old, new, count=1):
+    p = os.path.join(base, path)
+    s = open(p, encoding="utf-8").read()
+    if old not in s:
+        sys.exit("patch-fyne: %s: text not found:\n%s" % (path, old))
+    open(p, "w", encoding="utf-8").write(s.replace(old, new, count))
+
+
+# 1. key codes and modifiers
+edit("app/android.go", "\tC.AKEYCODE_HOME:            key.CodeHome,\n",
+     "\tC.AKEYCODE_HOME:            key.CodeHome,\n"
+     "\tC.AKEYCODE_DPAD_UP:         key.CodeUpArrow,\n"
+     "\tC.AKEYCODE_DPAD_DOWN:       key.CodeDownArrow,\n"
+     "\tC.AKEYCODE_DPAD_LEFT:       key.CodeLeftArrow,\n"
+     "\tC.AKEYCODE_DPAD_RIGHT:      key.CodeRightArrow,\n"
+     "\tC.AKEYCODE_MOVE_HOME:       key.CodeHome,\n"
+     "\tC.AKEYCODE_MOVE_END:        key.CodeEnd,\n")
+
+edit("app/android.go", """	k := key.Event{
+		Rune: rune(C.getKeyRune(env, e)),
+		Code: convAndroidKeyCode(int32(C.AKeyEvent_getKeyCode(e))),
+	}
+""", """	k := androidKeyEvent(int32(C.AKeyEvent_getKeyCode(e)), int32(C.AKeyEvent_getMetaState(e)))
+	k.Rune = rune(C.getKeyRune(env, e))
+""")
+edit("app/android.go", """	// TODO(crawshaw): set Modifiers.
+	theApp.events.In() <- k
+
+	return keyEditsText(k)
+}
+""", """	theApp.events.In() <- k
+
+	return keyEditsText(k) || keyIsEditing(k)
+}
+
+// androidKeyEvent converts an Android key code and meta state to a key event with its modifiers.
+func androidKeyEvent(code, meta int32) key.Event {
+	k := key.Event{Code: convAndroidKeyCode(code)}
+	// The cut, copy and paste keys of a keyboard act like Ctrl+X, Ctrl+C and Ctrl+V.
+	switch code {
+	case 277:
+		k.Code, k.Modifiers = key.CodeX, key.ModControl
+	case 278:
+		k.Code, k.Modifiers = key.CodeC, key.ModControl
+	case 279:
+		k.Code, k.Modifiers = key.CodeV, key.ModControl
+	}
+	if meta&0x1 != 0 {
+		k.Modifiers |= key.ModShift
+	}
+	if meta&0x2 != 0 {
+		k.Modifiers |= key.ModAlt
+	}
+	if meta&0x1000 != 0 {
+		k.Modifiers |= key.ModControl
+	}
+	if meta&0x10000 != 0 {
+		k.Modifiers |= key.ModMeta
+	}
+	return k
+}
+
+// keyIsEditing reports a key that Fyne handles in the entry, so that Android must not also apply it to the hidden EditText.
+func keyIsEditing(k key.Event) bool {
+	switch k.Code {
+	case key.CodeUpArrow, key.CodeDownArrow, key.CodeLeftArrow, key.CodeRightArrow,
+		key.CodeHome, key.CodeEnd, key.CodePageUp, key.CodePageDown:
+		return true
+	}
+	return k.Modifiers&(key.ModControl|key.ModMeta) != 0
+}
+
+// keyFromJava receives the editing keys that the hidden EditText got from a keyboard, because the native
+// input queue does not see keys that come through the input method.
+//
+//export keyFromJava
+func keyFromJava(code, meta C.int) {
+	k := androidKeyEvent(int32(code), int32(meta))
+	k.Direction = key.DirPress
+	theApp.events.In() <- k
+	k.Direction = key.DirRelease
+	theApp.events.In() <- k
+}
+""")
+edit("app/android.c", "void Java_org_golang_app_GoNativeActivity_keyboardDelete(JNIEnv *env, jclass clazz) {",
+     "void Java_org_golang_app_GoNativeActivity_keyFromJava(JNIEnv *env, jclass clazz, jint code, jint meta) {\n"
+     "    keyFromJava(code, meta);\n}\n\n"
+     "void Java_org_golang_app_GoNativeActivity_keyboardDelete(JNIEnv *env, jclass clazz) {")
+
+# 2. the hidden EditText
+edit("app/GoNativeActivity.java", "    private native void keyboardDelete();\n",
+     """    private native void keyboardDelete();
+    private native void keyFromJava(int keyCode, int metaState);
+""")
+edit("app/GoNativeActivity.java", "                mTextEdit = new EditText(goNativeActivity);",
+     "                mTextEdit = new FyneEditText(goNativeActivity);")
+edit("app/GoNativeActivity.java", "	private EditText mTextEdit;\n", """	private EditText mTextEdit;
+
+	// The hidden EditText hands the editing keys of a keyboard to Fyne, because it would edit its own one space.
+	static class FyneEditText extends EditText {
+		FyneEditText(Context context) {
+			super(context);
+		}
+
+		private static boolean isEditingKey(int keyCode, int meta) {
+			switch (keyCode) {
+				case KeyEvent.KEYCODE_DPAD_UP:
+				case KeyEvent.KEYCODE_DPAD_DOWN:
+				case KeyEvent.KEYCODE_DPAD_LEFT:
+				case KeyEvent.KEYCODE_DPAD_RIGHT:
+				case KeyEvent.KEYCODE_MOVE_HOME:
+				case KeyEvent.KEYCODE_MOVE_END:
+				case KeyEvent.KEYCODE_PAGE_UP:
+				case KeyEvent.KEYCODE_PAGE_DOWN:
+				case 277: // cut
+				case 278: // copy
+				case 279: // paste
+					return true;
+			}
+			return (meta & (KeyEvent.META_CTRL_ON | KeyEvent.META_META_ON)) != 0
+					&& keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z;
+		}
+
+		@Override
+		public boolean onKeyDown(int keyCode, KeyEvent event) {
+			if (isEditingKey(keyCode, event.getMetaState())) {
+				goNativeActivity.keyFromJava(keyCode, event.getMetaState());
+				return true;
+			}
+			return super.onKeyDown(keyCode, event);
+		}
+
+		@Override
+		public boolean onKeyUp(int keyCode, KeyEvent event) {
+			if (isEditingKey(keyCode, event.getMetaState())) {
+				return true;
+			}
+			return super.onKeyUp(keyCode, event);
+		}
+
+		@Override
+		public boolean onTextContextMenuItem(int id) {
+			int code = 0;
+			if (id == android.R.id.selectAll) {
+				code = KeyEvent.KEYCODE_A;
+			} else if (id == android.R.id.cut) {
+				code = KeyEvent.KEYCODE_X;
+			} else if (id == android.R.id.copy) {
+				code = KeyEvent.KEYCODE_C;
+			} else if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText) {
+				code = KeyEvent.KEYCODE_V;
+			}
+			if (code != 0) {
+				goNativeActivity.keyFromJava(code, KeyEvent.META_CTRL_ON);
+				return true;
+			}
+			return super.onTextContextMenuItem(id);
+		}
+	}
+""")
+
+# 3. the driver
+edit("driver.go", '\t"fyne.io/fyne/v2"\n', '\t"fyne.io/fyne/v2"\n\t"fyne.io/fyne/v2/driver/desktop"\n')
+edit("driver.go", """	r = runeToPrintable(r)
+	keyEvent := &fyne.KeyEvent{Name: keyName}
+
+	if canvas.Focused() != nil {
+		if keyName != "" {
+			canvas.Focused().TypedKey(keyEvent)
+		}
+""", """	r = runeToPrintable(r)
+	if d.typeShortcut(canvas, r, keyName, mod) {
+		return
+	}
+	keyEvent := &fyne.KeyEvent{Name: keyName}
+
+	if canvas.Focused() != nil {
+		if keyName != "" {
+			// Shift with a navigation key extends the selection, like the desktop driver does with the Shift key.
+			if k, ok := canvas.Focused().(desktop.Keyable); ok && mod&key.ModShift != 0 && isNavigationKey(keyName) {
+				k.KeyDown(&fyne.KeyEvent{Name: desktop.KeyShiftLeft})
+				canvas.Focused().TypedKey(keyEvent)
+				k.KeyUp(&fyne.KeyEvent{Name: desktop.KeyShiftLeft})
+				return
+			}
+			canvas.Focused().TypedKey(keyEvent)
+		}
+""")
+edit("driver.go", "func (d *driver) typeUpCanvas(", """func isNavigationKey(name fyne.KeyName) bool {
+	switch name {
+	case fyne.KeyLeft, fyne.KeyRight, fyne.KeyUp, fyne.KeyDown, fyne.KeyHome, fyne.KeyEnd, fyne.KeyPageUp, fyne.KeyPageDown:
+		return true
+	}
+	return false
+}
+
+// typeShortcut sends a key with Ctrl, Alt or Meta held to the focused widget or the canvas as a shortcut, like the desktop driver.
+func (d *driver) typeShortcut(canvas *canvas, r rune, name fyne.KeyName, mod key.Modifiers) bool {
+	if name == "" || mod&(key.ModControl|key.ModAlt|key.ModMeta) == 0 {
+		return false
+	}
+	if mod&key.ModControl == 0 && r > 0 {
+		return false // AltGr and Alt produce characters
+	}
+	var sh fyne.Shortcut
+	if mod&(key.ModControl|key.ModMeta) != 0 && mod&key.ModAlt == 0 {
+		clip := fyne.CurrentApp().Clipboard()
+		switch name {
+		case fyne.KeyA:
+			sh = &fyne.ShortcutSelectAll{}
+		case fyne.KeyC:
+			sh = &fyne.ShortcutCopy{Clipboard: clip}
+		case fyne.KeyX:
+			sh = &fyne.ShortcutCut{Clipboard: clip}
+		case fyne.KeyV:
+			sh = &fyne.ShortcutPaste{Clipboard: clip}
+		case fyne.KeyZ:
+			if mod&key.ModShift != 0 {
+				sh = &fyne.ShortcutRedo{}
+			} else {
+				sh = &fyne.ShortcutUndo{}
+			}
+		case fyne.KeyY:
+			sh = &fyne.ShortcutRedo{}
+		}
+	}
+	if sh == nil {
+		var m fyne.KeyModifier
+		if mod&key.ModShift != 0 {
+			m |= fyne.KeyModifierShift
+		}
+		if mod&key.ModControl != 0 {
+			m |= fyne.KeyModifierControl
+		}
+		if mod&key.ModAlt != 0 {
+			m |= fyne.KeyModifierAlt
+		}
+		if mod&key.ModMeta != 0 {
+			m |= fyne.KeyModifierSuper
+		}
+		sh = &desktop.CustomShortcut{KeyName: name, Modifier: m}
+	}
+	if f, ok := canvas.Focused().(fyne.Shortcutable); ok {
+		f.TypedShortcut(sh)
+		return true
+	}
+	canvas.TypedShortcut(sh)
+	return true
+}
+
+func (d *driver) typeUpCanvas(""")
+
+subprocess.check_call(["go", "mod", "edit", "-replace", "fyne.io/fyne/v2=./" + dest])
+print("patched", src, "->", dest)

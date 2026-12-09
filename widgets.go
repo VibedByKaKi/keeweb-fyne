@@ -2,7 +2,6 @@ package main
 
 import (
 	"image/color"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -234,59 +233,7 @@ func (r *iconButtonRenderer) Destroy() {}
 // blurEntry is an entry that reports when it loses focus.
 type blurEntry struct {
 	widget.Entry
-	OnBlur  func()
-	hideBar func()
-	// barPending is set between a focus change and the edit bar showing, and refocusing while the bar takes the focus back.
-	barPending, refocusing bool
-}
-
-// editBarHook shows the phone edit bar for an entry and returns the function that hides it. The app sets it.
-var editBarHook func(*blurEntry) func()
-
-func (e *blurEntry) FocusGained() {
-	e.Entry.FocusGained()
-	if e.refocusing {
-		return
-	}
-	// The bar may be left over from an earlier focus that ended without FocusLost, so show a fresh one.
-	if e.hideBar != nil {
-		e.hideBar()
-		e.hideBar = nil
-	}
-	e.showBar()
-}
-
-// Tapped shows the bar again when a tap on a focused entry finds it gone.
-func (e *blurEntry) Tapped(ev *fyne.PointEvent) {
-	e.Entry.Tapped(ev)
-	if e.hideBar != nil {
-		e.hideBar()
-		e.hideBar = nil
-	}
-	e.showBar()
-}
-
-func (e *blurEntry) showBar() {
-	if editBarHook == nil || e.hideBar != nil || e.barPending {
-		return
-	}
-	// A popup shown while the focus is changing takes the focus away, so show it once the change is done.
-	e.barPending = true
-	go func() {
-		time.Sleep(80 * time.Millisecond)
-		fyne.Do(func() {
-			e.barPending = false
-			if c := fyne.CurrentApp().Driver().CanvasForObject(e); c != nil && c.Focused() == e && e.hideBar == nil {
-				e.hideBar = editBarHook(e)
-				// Showing the popup can leave the canvas with no focused widget, and typing would then start a search.
-				if c.Focused() != e {
-					e.refocusing = true
-					c.Focus(e)
-					e.refocusing = false
-				}
-			}
-		})
-	}()
+	OnBlur func()
 }
 
 func newBlurEntry() *blurEntry {
@@ -312,10 +259,6 @@ func (e *blurEntry) TypedShortcut(s fyne.Shortcut) {
 
 func (e *blurEntry) FocusLost() {
 	e.Entry.FocusLost()
-	if e.hideBar != nil {
-		e.hideBar()
-		e.hideBar = nil
-	}
 	if e.OnBlur != nil {
 		e.OnBlur()
 	}
