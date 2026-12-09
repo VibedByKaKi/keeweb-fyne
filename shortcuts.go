@@ -98,6 +98,9 @@ func (a *App) installShortcuts() {
 		}
 	})
 	// With no field focused, the arrow keys move through the list, Escape clears the search and typing starts one.
+	if dc, ok := c.(desktop.Canvas); ok {
+		dc.SetOnKeyDown(func(k *fyne.KeyEvent) { debugLog("key down " + string(k.Name)) })
+	}
 	c.SetOnTypedKey(func(k *fyne.KeyEvent) {
 		debugLog("typed key " + string(k.Name))
 		if !ready() {
