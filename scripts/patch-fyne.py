@@ -59,6 +59,16 @@ edit("app/android.go", """	k := key.Event{
 	k.Rune = rune(C.getKeyRune(env, e))
 """)
 edit("app/android.go", '\t"strings"\n', '\t"strings"\n\t"sync/atomic"\n')
+# The upstream code compares the action with AKEY_STATE_*, which swaps down and up, so a key counted on release,
+# when its modifier has often been released already.
+edit("app/android.go", """	case C.AKEY_STATE_DOWN:
+		k.Direction = key.DirPress
+	case C.AKEY_STATE_UP:
+		k.Direction = key.DirRelease""", """	case C.AKEY_EVENT_ACTION_DOWN:
+		k.Direction = key.DirPress
+	case C.AKEY_EVENT_ACTION_UP:
+		k.Direction = key.DirRelease""")
+
 edit("app/android.go", """	// TODO(crawshaw): set Modifiers.
 	theApp.events.In() <- k
 
