@@ -69,6 +69,7 @@ func newApp(fa fyne.App, win fyne.Window) *App {
 		a.sortBy = s
 	}
 	editBarHook = a.showEditBar
+	a.watchAutoLock()
 	return a
 }
 
@@ -573,4 +574,33 @@ func (footerLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	objs[0].Resize(fyne.NewSize(size.Width, size.Height-fh))
 	objs[1].Move(fyne.NewPos(0, size.Height-fh))
 	objs[1].Resize(fyne.NewSize(size.Width, fh))
+}
+
+// autoLockOptions are the choices of the Auto lock setting and their delays.
+var autoLockOptions = []struct {
+	Label string
+	After time.Duration
+}{
+	{"Never", 0},
+	{"After 1 minute away", time.Minute},
+	{"After 5 minutes away", 5 * time.Minute},
+	{"After 15 minutes away", 15 * time.Minute},
+	{"After 1 hour away", time.Hour},
+}
+
+// watchAutoLock locks the files when the app comes back after the delay of the Auto lock setting. The app counts as
+// away while its window has no focus, or the phone shows another app.
+func (a *App) watchAutoLock() {
+	var left time.Time
+	lc := a.fa.Lifecycle()
+	lc.SetOnExitedForeground(func() { left = time.Now() })
+	lc.SetOnEnteredForeground(func() {
+		label := a.fa.Preferences().StringWithFallback("autoLock", autoLockOptions[0].Label)
+		for _, o := range autoLockOptions {
+			if o.Label == label && o.After > 0 && !left.IsZero() && time.Since(left) >= o.After {
+				fyne.Do(a.lock)
+			}
+		}
+		left = time.Time{}
+	})
 }

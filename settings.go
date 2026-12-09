@@ -84,6 +84,7 @@ func (s *settingsView) refresh() {
 	if s.section == "General" {
 		s.menuBox.Add(s.subItem("Appearance", "appearance"))
 		s.menuBox.Add(s.subItem("Function", "function"))
+		s.menuBox.Add(s.subItem("Auto lock", "autolock"))
 	}
 	s.menuBox.Add(widget.NewSeparator())
 	s.menuBox.Add(s.item("Shortcuts", "Shortcuts", theme.ComputerIcon()))
@@ -228,12 +229,20 @@ func (s *settingsView) general() fyne.CanvasObject {
 	if prefs.BoolWithFallback("clearClipboard", true) {
 		clip.Selected = "After a minute"
 	}
+	var lockLabels []string
+	for _, o := range autoLockOptions {
+		lockLabels = append(lockLabels, o.Label)
+	}
+	autoLock := widget.NewSelect(lockLabels, func(v string) { prefs.SetString("autoLock", v) })
+	autoLock.Selected = prefs.StringWithFallback("autoLock", autoLockOptions[0].Label)
 	return container.NewVBox(
 		section("Appearance", "appearance"),
 		bold("Theme:"), cards, auto, subgroups,
 		section("Function", "function"),
 		bold("Automatically save and sync periodically:"), sync,
 		bold("Clear the clipboard:"), clip,
+		section("Auto lock", "autolock"),
+		bold("Lock the files when the app was in the background:"), autoLock,
 	)
 }
 
