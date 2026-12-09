@@ -52,9 +52,12 @@ edit("app/android.go", """	k := key.Event{
 		Rune: rune(C.getKeyRune(env, e)),
 		Code: convAndroidKeyCode(int32(C.AKeyEvent_getKeyCode(e))),
 	}
-""", """	k := androidKeyEvent(int32(C.AKeyEvent_getKeyCode(e)), int32(C.AKeyEvent_getMetaState(e)))
+""", """	code := int32(C.AKeyEvent_getKeyCode(e))
+	trackModifier(code, int32(C.AKeyEvent_getAction(e)))
+	k := androidKeyEvent(code, int32(C.AKeyEvent_getMetaState(e)))
 	k.Rune = rune(C.getKeyRune(env, e))
 """)
+edit("app/android.go", '\t"strings"\n', '\t"strings"\n\t"sync/atomic"\n')
 edit("app/android.go", """	// TODO(crawshaw): set Modifiers.
 	theApp.events.In() <- k
 
@@ -65,17 +68,53 @@ edit("app/android.go", """	// TODO(crawshaw): set Modifiers.
 	return keyEditsText(k) || keyIsEditing(k)
 }
 
+// heldModifiers are the modifier keys that are down now, from their own key events. Some keyboards send the modifier
+// as a key of its own and leave the meta state of the next key empty.
+var heldModifiers atomic.Int32
+
+// trackModifier notes a Shift, Ctrl, Alt or Meta key going down (action 0) or up (action 1).
+func trackModifier(code, action int32) {
+	var bit key.Modifiers
+	switch code {
+	case 59, 60:
+		bit = key.ModShift
+	case 113, 114:
+		bit = key.ModControl
+	case 57, 58:
+		bit = key.ModAlt
+	case 117, 118:
+		bit = key.ModMeta
+	default:
+		return
+	}
+	for {
+		old := heldModifiers.Load()
+		next := old
+		if action == 0 {
+			next |= int32(bit)
+		} else {
+			next &^= int32(bit)
+		}
+		if heldModifiers.CompareAndSwap(old, next) {
+			return
+		}
+	}
+}
+
 // androidKeyEvent converts an Android key code and meta state to a key event with its modifiers.
 func androidKeyEvent(code, meta int32) key.Event {
-	k := key.Event{Code: convAndroidKeyCode(code)}
+	k := key.Event{Code: convAndroidKeyCode(code), Modifiers: key.Modifiers(heldModifiers.Load())}
 	// The cut, copy and paste keys of a keyboard act like Ctrl+X, Ctrl+C and Ctrl+V.
 	switch code {
 	case 277:
-		k.Code, k.Modifiers = key.CodeX, key.ModControl
+		k.Code = key.CodeX
+		k.Modifiers |= key.ModControl
 	case 278:
-		k.Code, k.Modifiers = key.CodeC, key.ModControl
+		k.Code = key.CodeC
+		k.Modifiers |= key.ModControl
 	case 279:
-		k.Code, k.Modifiers = key.CodeV, key.ModControl
+		k.Code = key.CodeV
+		k.Modifiers |= key.ModControl
 	}
 	if meta&0x1 != 0 {
 		k.Modifiers |= key.ModShift
