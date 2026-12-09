@@ -178,6 +178,11 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	}
 	rows(fields, d.textField(e, "User", e.User, false, false, func(v string) { e.User = v }, "UserName"))
 	rows(fields, d.passwordField(e))
+	for _, issue := range auditIssues(e, a.auditOptions()) {
+		w := newCLabel(issue, theme.ColorNameError)
+		w.Natural = true
+		rows(fields, container.New(fieldLayout{}, widget.NewLabel(""), w))
+	}
 	rows(fields, d.textField(e, "Website", e.URL, false, false, func(v string) { e.URL = v }, "URL"))
 	rows(fields, d.textField(e, "Notes", e.Notes, true, false, func(v string) { e.Notes = v }, "Notes"))
 	rows(fields, d.textField(e, "Tags", strings.Join(e.Tags, ", "), false, false, func(v string) { e.Tags = splitTags(v) }, "Tags"))

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"image/color"
 	"net/url"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -84,6 +86,7 @@ func (s *settingsView) refresh() {
 	if s.section == "General" {
 		s.menuBox.Add(s.subItem("Appearance", "appearance"))
 		s.menuBox.Add(s.subItem("Function", "function"))
+		s.menuBox.Add(s.subItem("Audit", "audit"))
 		s.menuBox.Add(s.subItem("Auto lock", "autolock"))
 	}
 	s.menuBox.Add(widget.NewSeparator())
@@ -229,6 +232,21 @@ func (s *settingsView) general() fyne.CanvasObject {
 	if prefs.BoolWithFallback("clearClipboard", true) {
 		clip.Selected = "After a minute"
 	}
+	audit := a.auditOptions()
+	weak := widget.NewCheck("Warn about weak passwords", func(v bool) { prefs.SetBool("auditWeak", v); a.det.refresh() })
+	weak.Checked = audit.Weak
+	var lengths []string
+	for _, n := range auditLengths {
+		lengths = append(lengths, fmt.Sprintf("%d characters", n))
+	}
+	minLen := widget.NewSelect(lengths, func(v string) {
+		n, _ := strconv.Atoi(strings.Fields(v)[0])
+		prefs.SetInt("auditMinLength", n)
+		a.det.refresh()
+	})
+	minLen.Selected = fmt.Sprintf("%d characters", audit.MinLength)
+	dups := widget.NewCheck("Warn about passwords used by several entries", func(v bool) { prefs.SetBool("auditDuplicates", v); a.det.refresh() })
+	dups.Checked = audit.Duplicates
 	var lockLabels []string
 	for _, o := range autoLockOptions {
 		lockLabels = append(lockLabels, o.Label)
@@ -241,6 +259,8 @@ func (s *settingsView) general() fyne.CanvasObject {
 		section("Function", "function"),
 		bold("Automatically save and sync periodically:"), sync,
 		bold("Clear the clipboard:"), clip,
+		section("Audit", "audit"),
+		weak, container.NewHBox(bold("Shortest good password:"), minLen), dups,
 		section("Auto lock", "autolock"),
 		bold("Lock the files when the app was in the background:"), autoLock,
 	)
