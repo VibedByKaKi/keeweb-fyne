@@ -1,3 +1,9 @@
+[![](https://shields.kaki87.net/badge/github.com-main-blue?style=flat&logo=github)](https://github.com/VibedByKaKi/keeweb-fyne)
+[![](https://shields.kaki87.net/github/stars/VibedByKaKi/keeweb-fyne)](https://github.com/VibedByKaKi/keeweb-fyne)
+
+[![](https://shields.kaki87.net/badge/git.kaki87.net-mirror-green?style=flat&logo=forgejo)](https://git.kaki87.net/VibedByKaKi/keeweb-fyne)
+[![](https://shields.kaki87.net/gitea/stars/VibedByKaKi/keeweb-fyne?gitea_url=https%3A%2F%2Fgit.kaki87.net&logo=forgejo)](https://git.kaki87.net/VibedByKaKi/keeweb-fyne)
+
 # VibedByKaKi/keeweb-fyne
 
 A clone of [KeeWeb](https://github.com/keeweb/keeweb) written in Go with [Fyne](https://github.com/fyne-io/fyne). It opens and saves KeePass (kdbx 3 and 4) databases and has the KeeWeb layout: the menu, the entry list, the entry details and the footer. Below 620 px it switches to one pane at a time, like KeeWeb on a phone. The styling is the default Fyne theme.
@@ -19,7 +25,7 @@ The latest build from `main` is on the [`latest` prerelease](https://github.com/
 
 The AppImage needs glibc 2.39 or newer and FUSE. Run `chmod +x` on it after downloading. The macOS app is ad-hoc signed and not notarized, so Gatekeeper warns on first launch. The APK is signed with the Soul2 Browser release key and has the package ID `dev.kaki.keeweb`.
 
-## What it does
+## What this app does
 
 - **Open screen.** Open, New, Demo and More icons, a password field, a key file picker and the last opened files.
 - **Menu.** All Items, Colors, Tags, the group tree and Trash, with the group actions behind the cog.
@@ -43,8 +49,8 @@ Left, KeeWeb at app.keeweb.info. Right, this app, drawn offscreen by the `TestSc
 
 | KeeWeb | keeweb-fyne |
 | --- | --- |
-| ![KeeWeb on a desktop](docs/keeweb-desktop.png) | ![keeweb-fyne on a desktop](docs/fyne-desktop.png) |
-| ![KeeWeb on a phone](docs/keeweb-mobile.png) | ![keeweb-fyne on a phone](docs/fyne-mobile.png) |
+| ![KeeWeb on a desktop](.github/assets/keeweb-desktop.png) | ![keeweb-fyne on a desktop](.github/assets/fyne-desktop.png) |
+| ![KeeWeb on a phone](.github/assets/keeweb-mobile.png) | ![keeweb-fyne on a phone](.github/assets/fyne-mobile.png) |
 
 The pane widths, row heights and the 620 px breakpoint come from the KeeWeb stylesheet. Colors, fonts and icon shapes come from Fyne, so they differ on purpose. The CI run publishes all screenshots in the `ui-screenshots` artifact, in dark and light, for desktop and phone sizes.
 
