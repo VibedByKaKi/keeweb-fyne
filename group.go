@@ -25,8 +25,8 @@ func newGroupPanel(a *App) *groupPanel {
 	return p
 }
 
-// groupIcons are the icons the panel offers, as KeePass icon ids.
-var groupIcons = []int{48, 0, 1, 2, 3, 23, 19, 18, 33, 62, 43}
+// groupIcons are the icons the panel offers, as KeePass icon ids: all of them, like KeeWeb.
+var groupIcons = allIconIDs()
 
 func (a *App) showGroupPanel(g *Group) {
 	a.group.g = g
@@ -149,4 +149,13 @@ func (p *groupPanel) deleteGroup() {
 	a.panel = ""
 	a.setFilter(Filter{Kind: filterGroup, Group: parent, Vault: parent.Vault})
 	a.refreshAll()
+}
+
+// allIconIDs lists the ids of every icon of the set.
+func allIconIDs() []int {
+	ids := make([]int, len(entryIconSet))
+	for i := range ids {
+		ids[i] = i
+	}
+	return ids
 }

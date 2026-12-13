@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"sync"
 
 	"fyne.io/fyne/v2"
@@ -67,45 +68,18 @@ var iconPaths = map[string]string{
 	"bookmark-o": "M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z",
 }
 
-// entryIconName maps a KeePass icon id to one of the icons above. KeeWeb uses Font Awesome for these.
+// entryIconName maps a KeePass icon id to its icon in the registry. KeeWeb uses Font Awesome for these.
 func entryIconName(id int) string {
-	switch id {
-	case 1:
-		return "globe"
-	case 2, 45:
-		return "warning"
-	case 3, 27, 50, 49:
-		return "server"
-	case 37:
-		return "card"
-	case 12:
-		return "wifi"
-	case 61:
-		return "star"
-	case 60:
-		return "home"
-	case 29, 51, 52:
-		return "lock"
-	case 53:
-		return "check"
-	case 7, 23, 42, 44:
-		return "doc"
-	case 9, 19, 24, 26:
-		return "mail"
-	case 18, 35, 36, 38, 62, 64:
-		return "computer"
-	case 30, 33, 66:
-		return "terminal"
-	case 43:
-		return "trash"
-	case 48:
-		return "folder"
-	case 58, 63:
-		return "user"
-	case 59:
-		return "save"
+	if id < 0 || id >= len(entryIconSet) {
+		id = 0
 	}
-	return "key"
+	return "i" + strconv.Itoa(id)
+}
+
+func init() {
+	for i, ic := range entryIconSet {
+		iconPaths["i"+strconv.Itoa(i)] = ic.Path
+	}
 }
 
 var colorHex = map[string]string{

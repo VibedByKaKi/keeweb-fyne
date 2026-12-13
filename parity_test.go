@@ -78,3 +78,25 @@ func TestTrashSettingAndDefaultUser(t *testing.T) {
 		}
 	}
 }
+
+// KeeWeb has 69 icons for entries and groups, in the order of the KeePass ids.
+func TestIconSet(t *testing.T) {
+	if len(entryIconSet) != 69 {
+		t.Fatalf("%d icons, want 69", len(entryIconSet))
+	}
+	for i, ic := range entryIconSet {
+		if ic.Name == "" || len(ic.Path) < 20 {
+			t.Errorf("icon %d has no path", i)
+		}
+		if entryIconRes(i, "") == nil {
+			t.Errorf("icon %d has no resource", i)
+		}
+	}
+	if entryIconName(500) != "i0" || entryIconName(-1) != "i0" {
+		t.Error("an unknown id shows the key icon")
+	}
+	v := NewVault("Test")
+	if g := v.AddGroup(v.Root, "Sub"); g.IconID != 48 || v.Root.IconID != 48 {
+		t.Errorf("new groups use the folder icon 48, got %d and %d", g.IconID, v.Root.IconID)
+	}
+}

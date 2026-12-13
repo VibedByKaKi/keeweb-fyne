@@ -67,13 +67,8 @@ func (openLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
 }
 
 func (openLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
-	var total float32
-	for _, o := range objs {
-		if o.Visible() {
-			total += o.MinSize().Height
-		}
-	}
-	y := (size.Height - total) * 0.45
+	// KeeWeb centers the icons and the field as one block in the window.
+	y := size.Height/2 - 119
 	if y < 8 {
 		y = 8
 	}
@@ -84,8 +79,16 @@ func (openLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 		ms := o.MinSize()
 		wd := ms.Width
 		if i == len(objs)-1 {
-			// The password area is 486 wide, or as wide as the window allows.
-			wd = 540
+			// The field is 38% of the window wide, or 16 em under 1000 px, or the window less 20 px on a phone, and
+			// the area has the room of the Enter button on both sides.
+			switch {
+			case size.Width <= mobileWidth:
+				wd = size.Width - 20
+			case size.Width > 1000:
+				wd = size.Width*0.38 + 100
+			default:
+				wd = 16*19 + 100
+			}
 		}
 		if wd > size.Width-24 {
 			wd = size.Width - 24
@@ -133,8 +136,8 @@ func newOpenScreen(a *App) *openScreen {
 
 	s.fake = newTapRow(muted("Click to open a file"), s.pickFile)
 	s.fake.NoHover = true
-	s.fake.Pad = fyne.NewSize(12, 8)
-	s.fake.MinHeight = 50
+	s.fake.Pad = fyne.NewSize(12, 0)
+	s.fake.MinHeight = 54
 	border := canvas.NewRectangle(color.Transparent)
 	border.StrokeColor = theme.Color(theme.ColorNameInputBorder)
 	border.StrokeWidth = 1
@@ -148,7 +151,10 @@ func newOpenScreen(a *App) *openScreen {
 	s.enter.W, s.enter.H = 50, 50
 
 	inputStack := container.NewThemeOverride(container.NewStack(fakeBox, s.pass), bigText{})
-	field := container.NewBorder(nil, nil, nil, s.enter, inputStack)
+	// KeeWeb centers the field and puts the Enter button to the right of it, outside of its width. An empty box of
+	// the same width on the left keeps the field centered.
+	balance := container.New(deskOnly{a: a}, sized(50, 0, canvas.NewRectangle(color.Transparent)))
+	field := container.NewBorder(nil, nil, balance, s.enter, inputStack)
 	s.message = widget.NewLabel("")
 	s.message.Importance = widget.DangerImportance
 	s.message.Alignment = fyne.TextAlignCenter
@@ -162,7 +168,8 @@ func newOpenScreen(a *App) *openScreen {
 
 	s.lastBox = container.NewVBox()
 
-	passArea := container.NewVBox(field, s.message, container.NewCenter(s.keyRow), s.lastBox)
+	// The line above the field holds the Caps Lock warning of KeeWeb, which is empty most of the time.
+	passArea := container.NewVBox(container.New(layout.NewCustomPaddedLayout(30, 0, 0, 0), field), s.message, container.NewCenter(s.keyRow), s.lastBox)
 	s.root = container.New(openLayout{}, s.icons, s.lower, passArea)
 	s.refreshLast()
 

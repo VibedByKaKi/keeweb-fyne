@@ -29,6 +29,9 @@ type detailsView struct {
 	titleEdit *blurEntry
 	titleText *clabel
 	titleTap  *tapRow
+
+	// pickingIcon shows the grid of icons in place of the fields.
+	pickingIcon bool
 }
 
 func newDetailsView(a *App) *detailsView {
@@ -83,6 +86,9 @@ func (bodyLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 }
 
 func (d *detailsView) show(e *Entry) {
+	if e != d.entry {
+		d.pickingIcon = false
+	}
 	d.entry = e
 	d.holder.Objects = nil
 	if e == nil {
@@ -159,7 +165,12 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	d.titleEdit.OnBlur = commit
 
 	iconBtn := newIconButton(entryIconRes(e.IconID, ""), nil)
-	iconBtn.OnTap = func() { d.iconMenu(e, iconBtn) }
+	if !inTrash {
+		iconBtn.OnTap = func() {
+			d.pickingIcon = !d.pickingIcon
+			d.show(e)
+		}
+	}
 	iconBtn.W, iconBtn.H = 48, 42
 	iconBtn.IconPx = 30
 	header := container.New(&rowLayout{Gap: 0, Stretch: 1}, colorBtn, titleBox, iconBtn)
@@ -241,7 +252,11 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	buttons := container.NewBorder(nil, nil, del, nil, container.NewHBox(layout.NewSpacer(), att))
 
 	top := container.NewVBox(back, container.New(layout.NewCustomPaddedLayout(0, 9, 0, 0), header))
-	inner := container.NewBorder(top, buttons, nil, nil, body)
+	var pane fyne.CanvasObject = body
+	if d.pickingIcon && !inTrash {
+		pane = d.iconGrid(e)
+	}
+	inner := container.NewBorder(top, buttons, nil, nil, pane)
 	pad := float32(18)
 	if a.isMobile() {
 		pad = 12
@@ -311,25 +326,24 @@ func (d *detailsView) colorMenu(e *Entry, anchor fyne.CanvasObject) {
 	widget.ShowPopUpMenuAtRelativePosition(fyne.NewMenu("", items...), d.a.win.Canvas(), fyne.NewPos(0, anchor.Size().Height), anchor)
 }
 
-func (d *detailsView) iconMenu(e *Entry, anchor fyne.CanvasObject) {
-	if e.Group.Trash {
-		return
-	}
-	names := []struct {
-		label string
-		id    int
-	}{{"Key", 0}, {"Website", 1}, {"Warning", 2}, {"Server", 3}, {"Document", 23}, {"Mail", 19}, {"Computer", 18}, {"Terminal", 33}, {"User", 62}}
-	var items []*fyne.MenuItem
-	for _, n := range names {
-		n := n
-		items = append(items, fyne.NewMenuItemWithIcon(n.label, entryIconRes(n.id, ""), func() {
-			e.IconID = n.id
+// iconGrid is the list of all icons that replaces the fields while the user picks one, like KeeWeb does.
+func (d *detailsView) iconGrid(e *Entry) fyne.CanvasObject {
+	grid := container.NewGridWrap(fyne.NewSize(45, 48))
+	for _, id := range allIconIDs() {
+		id := id
+		b := newIconButton(entryIconRes(id, ""), func() {
+			e.IconID = id
+			d.pickingIcon = false
 			d.touch(e)
 			d.a.list.refresh()
 			d.show(e)
-		}))
+		})
+		b.IconPx = 24
+		b.W, b.H = 45, 48
+		b.Selected = e.IconID == id
+		grid.Add(b)
 	}
-	widget.ShowPopUpMenuAtRelativePosition(fyne.NewMenu("", items...), d.a.win.Canvas(), fyne.NewPos(0, anchor.Size().Height), anchor)
+	return container.NewVScroll(container.New(layout.NewCustomPaddedLayout(8, 0, 0, 0), grid))
 }
 
 // label is the clickable field name, which copies the value like in KeeWeb.

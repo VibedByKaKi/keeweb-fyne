@@ -173,6 +173,7 @@ func NewVault(name string) *Vault {
 	db.Credentials = gokeepasslib.NewPasswordCredentials("")
 	root := gokeepasslib.NewGroup()
 	root.Name = name
+	root.IconID = 48
 	db.Content.Meta.DatabaseName = name
 	db.Content.Meta.RecycleBinEnabled = w.NewBoolWrapper(true)
 	db.Content.Root = &gokeepasslib.RootData{Groups: []gokeepasslib.Group{root}}
@@ -382,7 +383,8 @@ func (v *Vault) AddEntry(g *Group, tag string) *Entry {
 func (v *Vault) AddGroup(parent *Group, name string) *Group {
 	raw := gokeepasslib.NewGroup()
 	raw.Name = name
-	g := &Group{raw: raw, uuid: raw.UUID, Vault: v, Parent: parent, Name: name, Created: time.Now(), Modified: time.Now(), Expanded: true, Trash: parent.Trash}
+	raw.IconID = 48
+	g := &Group{raw: raw, uuid: raw.UUID, Vault: v, Parent: parent, Name: name, IconID: 48, Created: time.Now(), Modified: time.Now(), Expanded: true, Trash: parent.Trash}
 	parent.Groups = append(parent.Groups, g)
 	v.setModified()
 	return g

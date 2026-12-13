@@ -518,6 +518,7 @@ func (l *paneLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	if hide := size.Width > mobileWidth; l.a.list != nil && l.a.list.list.HideSeparators != hide {
 		l.a.list.list.HideSeparators = hide
 		l.a.list.list.Refresh()
+		l.a.list.styleSearch()
 	}
 	menu, sep1, list, sep2, det, grp := objs[0], objs[1], objs[2], objs[3], objs[4], objs[5]
 	place := func(o fyne.CanvasObject, x, w float32) {
@@ -585,6 +586,25 @@ func (l *paneLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	place(list, menuWidth+1, lw)
 	place(sep2, menuWidth+1+lw, 1)
 	place(det, menuWidth+2+lw, size.Width-menuWidth-2-lw)
+}
+
+// deskOnly keeps its child at zero size in the single pane layout, so a phone gives the room back.
+type deskOnly struct{ a *App }
+
+func (l deskOnly) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	if l.a.isMobile() {
+		return fyne.NewSize(0, 0)
+	}
+	return objs[0].MinSize()
+}
+
+func (l deskOnly) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	objs[0].Move(fyne.NewPos(0, 0))
+	if l.a.isMobile() {
+		objs[0].Resize(fyne.NewSize(0, 0))
+		return
+	}
+	objs[0].Resize(size)
 }
 
 // mobileOnly keeps its child at zero size above 620px, so the hamburger exists only in the single pane layout.

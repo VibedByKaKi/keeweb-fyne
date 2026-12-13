@@ -96,6 +96,9 @@ type listView struct {
 	newBtn  *iconButton
 	sortBtn *iconButton
 	stack   *fyne.Container
+
+	searchBorder *canvas.Rectangle
+	searchPhone  bool
 }
 
 func newListView(a *App) *listView {
@@ -116,10 +119,13 @@ func newListView(a *App) *listView {
 	l.clear.Hide()
 	l.search.ActionItem = l.clear
 
-	advBtn := newIconButton(theme.SearchIcon(), func() {
+	// The magnifier and its caret sit inside the search box and open the advanced options, like in KeeWeb.
+	advBtn := newTapRow(container.NewHBox(widget.NewIcon(theme.SearchIcon()), sized(12, 24, container.NewCenter(sized(12, 12, widget.NewIcon(theme.MenuDropDownIcon()))))), func() {
 		a.opts.Advanced = !a.opts.Advanced
 		l.buildAdvanced()
 	})
+	advBtn.NoHover = true
+	advBtn.Pad = fyne.NewSize(8, 0)
 	l.menuBtn = newIconButton(theme.MenuIcon(), func() {
 		a.showMenu = !a.showMenu
 		a.main.Refresh()
@@ -128,7 +134,11 @@ func newListView(a *App) *listView {
 	l.sortBtn = newIconButton(iconSortAsc, func() { l.sortMenu() })
 
 	l.adv = container.NewVBox()
-	field := container.NewBorder(nil, nil, advBtn, nil, l.search)
+	l.searchBorder = canvas.NewRectangle(color.Transparent)
+	l.searchBorder.StrokeWidth = 1
+	l.searchBorder.CornerRadius = theme.InputRadiusSize()
+	field := container.NewStack(l.searchBorder, container.NewBorder(nil, nil, advBtn, nil, container.NewThemeOverride(l.search, bareInput{})))
+	l.styleSearch()
 	top := container.NewBorder(nil, nil, container.New(mobileOnly{a: a}, l.menuBtn), container.NewHBox(l.newBtn, l.sortBtn), field)
 	l.header = container.NewVBox(container.New(layout.NewCustomPaddedLayout(9, 9, 9, 9), top), l.adv)
 
@@ -354,6 +364,7 @@ func (l *listView) newEntry() {
 
 // refresh rebuilds the list from the filter, search and sort order.
 func (l *listView) refresh() {
+	l.styleSearch()
 	a := l.a
 	l.entries = a.visibleEntries()
 	if len(l.entries) == 0 {
@@ -406,3 +417,39 @@ func (n noHighlight) Color(name fyne.ThemeColorName, v fyne.ThemeVariant) color.
 func (n noHighlight) Font(s fyne.TextStyle) fyne.Resource     { return n.cur().Font(s) }
 func (n noHighlight) Icon(i fyne.ThemeIconName) fyne.Resource { return n.cur().Icon(i) }
 func (n noHighlight) Size(s fyne.ThemeSizeName) float32       { return n.cur().Size(s) }
+
+// styleSearch draws the box of the search field: a border on a desktop, a filled rounded box on a phone.
+func (l *listView) styleSearch() {
+	l.searchPhone = l.a.win != nil && l.a.isMobile()
+	if l.searchPhone {
+		l.searchBorder.StrokeColor = color.Transparent
+		l.searchBorder.FillColor = theme.Color(theme.ColorNameMenuBackground)
+		l.searchBorder.CornerRadius = 7
+	} else {
+		l.searchBorder.StrokeColor = theme.Color(theme.ColorNameInputBorder)
+		l.searchBorder.FillColor = theme.Color(theme.ColorNameInputBackground)
+		l.searchBorder.CornerRadius = theme.InputRadiusSize()
+	}
+	l.searchBorder.Refresh()
+}
+
+// bareInput is the theme of an entry that sits in a box drawn by its parent, so it draws no border or background.
+type bareInput struct{}
+
+func (bareInput) cur() fyne.Theme { return fyne.CurrentApp().Settings().Theme() }
+
+func (b bareInput) Color(name fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
+	switch name {
+	case theme.ColorNameInputBackground, theme.ColorNameInputBorder, theme.ColorNameFocus:
+		return color.Transparent
+	}
+	return b.cur().Color(name, v)
+}
+func (b bareInput) Font(s fyne.TextStyle) fyne.Resource     { return b.cur().Font(s) }
+func (b bareInput) Icon(i fyne.ThemeIconName) fyne.Resource { return b.cur().Icon(i) }
+func (b bareInput) Size(s fyne.ThemeSizeName) float32 {
+	if s == theme.SizeNameInputBorder {
+		return 0
+	}
+	return b.cur().Size(s)
+}
