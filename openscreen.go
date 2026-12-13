@@ -113,8 +113,8 @@ func newOpenScreen(a *App) *openScreen {
 		cap.SetSize(0.8)
 		cap.Natural = true
 		cap.Center = true
-		content := container.New(layout.NewCustomPaddedVBoxLayout(6), sized(48, 48, container.NewCenter(sized(48, 48, icon))), cap)
-		r := newTapRow(sized(60, 0, content), tap)
+		content := container.New(layout.NewCustomPaddedVBoxLayout(6), sized(56, 56, container.NewCenter(sized(56, 56, icon))), cap)
+		r := newTapRow(sized(64, 0, content), tap)
 		r.NoHover = false
 		r.Pad = fyne.NewSize(10, 8)
 		return r
