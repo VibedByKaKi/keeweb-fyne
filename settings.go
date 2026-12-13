@@ -138,7 +138,28 @@ func (s *settingsView) refresh() {
 	backRow.MinHeight = 36
 	left := container.NewVBox(s.menuBox)
 	if a.isMobile() {
-		s.root.Objects = []fyne.CanvasObject{container.NewBorder(container.NewVBox(inset(backRow), left), nil, nil, nil, page)}
+		// KeeWeb has no menu on a phone. A list of the pages stays, because Shortcuts and About have no other way in.
+		labels := []string{"General settings", "Shortcuts", "About", "Help"}
+		sections := []string{"General", "Shortcuts", "About", "Help"}
+		for _, v := range a.vaults {
+			labels = append(labels, v.Name)
+			sections = append(sections, "file:"+v.Name)
+		}
+		pages := widget.NewSelect(labels, nil)
+		for i, sec := range sections {
+			if sec == s.section {
+				pages.Selected = labels[i]
+			}
+		}
+		pages.OnChanged = func(c string) {
+			for i, l := range labels {
+				if l == c && sections[i] != s.section {
+					s.section = sections[i]
+					s.refresh()
+				}
+			}
+		}
+		s.root.Objects = []fyne.CanvasObject{container.NewBorder(container.NewVBox(inset(backRow), container.New(layout.NewCustomPaddedLayout(0, 4, 10, 10), pages)), nil, nil, nil, page)}
 	} else {
 		s.root.Objects = []fyne.CanvasObject{container.NewBorder(nil, nil, sized(menuWidth, 0, container.NewStack(canvas.NewRectangle(theme.Color(theme.ColorNameHeaderBackground)), container.NewVScroll(left))), nil, container.NewBorder(nil, nil, widget.NewSeparator(), nil, page))}
 	}
