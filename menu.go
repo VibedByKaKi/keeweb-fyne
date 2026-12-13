@@ -170,7 +170,12 @@ func (m *menuView) confirmEmptyTrash() {
 // colorsRow shows the Colors item, which swaps its title for the six color bookmarks on hover.
 func (m *menuView) colorsRow() *tapRow {
 	a := m.a
-	title := m.item(iconFor("bookmark-o", ""), "Colors", a.filter.Kind == filterColor && a.filter.Color == "*", 0, nil)
+	// The Colors item stays active while one of the colors is chosen, with its icon in that color.
+	colorsIcon := iconFor("bookmark-o", "")
+	if a.filter.Kind == filterColor && a.filter.Color != "*" {
+		colorsIcon = iconFor("bookmark", a.filter.Color)
+	}
+	title := m.item(colorsIcon, "Colors", a.filter.Kind == filterColor, 0, nil)
 	opts := container.NewHBox(widget.NewIcon(iconFor("bookmark-o", "")))
 	for _, c := range colorNames {
 		c := c
