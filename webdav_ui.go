@@ -13,7 +13,6 @@ import (
 // askWebDAV shows the address, user and password fields that KeeWeb asks for in More, WebDAV.
 func (a *App) askWebDAV(title, confirm string, initial WebDAV, done func(WebDAV)) {
 	urlEntry := newBlurEntry()
-	urlEntry.SetPlaceHolder("https://server/path/file.kdbx")
 	urlEntry.SetText(initial.URL)
 	user := newBlurEntry()
 	user.SetPlaceHolder("no user")
@@ -21,10 +20,16 @@ func (a *App) askWebDAV(title, confirm string, initial WebDAV, done func(WebDAV)
 	pass := newBlurPassword()
 	pass.SetPlaceHolder("no password")
 	pass.SetText(initial.Password)
+	// The hints are the lines that KeeWeb prints under the labels of the WebDAV settings.
+	item := func(label, hint string, e fyne.CanvasObject) *widget.FormItem {
+		f := widget.NewFormItem(label+":", e)
+		f.HintText = hint
+		return f
+	}
 	form := []*widget.FormItem{
-		widget.NewFormItem("URL", urlEntry),
-		widget.NewFormItem("User", user),
-		widget.NewFormItem("Password", pass),
+		item("URL", "https://server/path/file.kdbx, or just file.kdbx", urlEntry),
+		item("User", "WebDAV server user (if required)", user),
+		item("Password", "WebDAV server password (this is not your file password)", pass),
 	}
 	d := dialog.NewForm(title, confirm, "Cancel", form, func(ok bool) {
 		if !ok {
@@ -43,7 +48,7 @@ func (a *App) askWebDAV(title, confirm string, initial WebDAV, done func(WebDAV)
 
 // openWebDAV downloads a file from a server and asks for its master password on the open screen.
 func (a *App) openWebDAV(initial WebDAV) {
-	a.askWebDAV("WebDAV", "Open", initial, func(w WebDAV) {
+	a.askWebDAV("WebDAV Settings", "OK", initial, func(w WebDAV) {
 		a.toast("Downloading")
 		go func() {
 			data, rev, err := w.Load()
