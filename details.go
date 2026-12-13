@@ -315,7 +315,7 @@ func fmtTime(t time.Time) string {
 
 func splitTags(s string) []string {
 	var out []string
-	for _, t := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' }) {
+	for _, t := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == ':' }) {
 		if t = strings.TrimSpace(t); t != "" {
 			out = append(out, t)
 		}
@@ -621,17 +621,33 @@ func (d *detailsView) expiresField(e *Entry) fyne.CanvasObject {
 func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 	f := e.Custom[i]
 	shown := func() string {
+		if i >= len(e.Custom) || e.Custom[i].Key != f.Key {
+			return ""
+		}
 		if e.Custom[i].Protected {
 			return strings.Repeat("•", len([]rune(e.Custom[i].Value)))
 		}
 		return e.Custom[i].Value
 	}
-	box, start, _ := d.valueBox(e, f.Value, false, f.Protected, shown, func(v string) { e.Custom[i].Value = v }, nil, nil)
+	// Like in KeeWeb, a custom field takes several lines, and emptying it removes it.
+	box, start, _ := d.valueBox(e, f.Value, !f.Protected, f.Protected, shown, func(v string) {
+		if v == "" {
+			e.Custom = append(e.Custom[:i:i], e.Custom[i+1:]...)
+			later(func() { d.show(e) })
+			return
+		}
+		e.Custom[i].Value = v
+	}, nil, nil)
 	if d.pendingEdit == f.Key {
 		d.pendingEdit = ""
 		later(start)
 	}
-	return container.New(fieldLayout{}, d.label(f.Key, func() string { return e.Custom[i].Value }), box)
+	return container.New(fieldLayout{}, d.label(f.Key, func() string {
+		if i >= len(e.Custom) {
+			return ""
+		}
+		return e.Custom[i].Value
+	}), box)
 }
 
 func (d *detailsView) addField(e *Entry) fyne.CanvasObject {

@@ -81,7 +81,11 @@ func (m *menuView) refresh() {
 		sc.SetMinSize(fyne.NewSize(0, h))
 		tagBox = container.NewVBox(sc, widget.NewSeparator())
 	} else {
-		tagBox = container.NewVBox()
+		// With no tags KeeWeb still lists Tags, and a click explains how to add one.
+		info := m.item(iconTag, "Tags", false, 0, func() {
+			dialog.NewInformation("No tags", "You can add new tags while editing fields, in the Tags section.", a.win).Show()
+		})
+		tagBox = container.NewVBox(inset(info), widget.NewSeparator())
 	}
 
 	groups := container.NewVBox()

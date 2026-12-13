@@ -68,7 +68,7 @@ func (openLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
 
 func (openLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	// KeeWeb centers the icons and the field as one block in the window.
-	y := size.Height/2 - 119
+	y := size.Height/2 - 108
 	if y < 8 {
 		y = 8
 	}
@@ -85,9 +85,9 @@ func (openLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 			case size.Width <= mobileWidth:
 				wd = size.Width - 20
 			case size.Width > 1000:
-				wd = size.Width*0.38 + 100
+				wd = size.Width*0.38 + 108
 			default:
-				wd = 16*19 + 100
+				wd = 16*19 + 108
 			}
 		}
 		if wd > size.Width-24 {
@@ -169,7 +169,7 @@ func newOpenScreen(a *App) *openScreen {
 	s.lastBox = container.NewVBox()
 
 	// The line above the field holds the Caps Lock warning of KeeWeb, which is empty most of the time.
-	passArea := container.NewVBox(container.New(layout.NewCustomPaddedLayout(30, 0, 0, 0), field), s.message, container.NewCenter(s.keyRow), s.lastBox)
+	passArea := container.NewVBox(container.New(layout.NewCustomPaddedLayout(35, 0, 0, 0), field), s.message, container.NewCenter(s.keyRow), s.lastBox)
 	s.root = container.New(openLayout{}, s.icons, s.lower, passArea)
 	s.refreshLast()
 
