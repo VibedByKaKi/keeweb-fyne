@@ -39,7 +39,12 @@ type detailsView struct {
 
 func newDetailsView(a *App) *detailsView {
 	d := &detailsView{a: a}
-	d.empty = container.NewCenter(widget.NewLabelWithStyle("Your passwords will be displayed here", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}))
+	empty := newCLabel("Your passwords will be displayed here", theme.ColorNamePlaceHolder)
+	empty.Natural = true
+	empty.Center = true
+	empty.SetSize(2.0)
+	empty.SetStyle(fyne.TextStyle{Bold: true})
+	d.empty = container.NewCenter(empty)
 	d.holder = container.NewStack()
 	d.root = container.NewStack(d.empty, d.holder)
 	return d

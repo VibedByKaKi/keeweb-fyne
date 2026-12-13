@@ -2,6 +2,7 @@ package main
 
 import (
 	"image/color"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -73,11 +74,49 @@ func (r *entryRow) set(e *Entry) {
 	}
 	r.title.SetText(title)
 	r.title.SetStyle(fyne.TextStyle{Strikethrough: e.Expired()})
-	d := e.User
-	if d == "" {
-		d = " "
+	r.descr.SetText(r.description(e))
+}
+
+// description is the second line of a row, which follows the sort order like in KeeWeb.
+func (r *entryRow) description(e *Entry) string {
+	var d string
+	switch strings.TrimPrefix(r.app.sortBy, "-") {
+	case "website":
+		d = e.URL
+		if d == "" {
+			d = "(no website)"
+		}
+	case "user":
+		d = e.User
+		if d == "" {
+			d = "(no user)"
+		}
+	case "created":
+		d = fmtTime(e.Created)
+	case "updated":
+		d = fmtTime(e.Updated)
+	case "attachments":
+		var names []string
+		for _, a := range e.Attach {
+			names = append(names, a.Name)
+		}
+		d = strings.Join(names, ", ")
+		if d == "" {
+			d = "(no attachments)"
+		}
+	default:
+		d = e.User
+		if d == "" {
+			d = e.Notes
+		}
+		if d == "" {
+			d = e.URL
+		}
 	}
-	r.descr.SetText(d)
+	if d == "" {
+		return " "
+	}
+	return strings.Split(d, "\n")[0]
 }
 
 // listView is the middle column: the search header and the list of entries.
@@ -172,10 +211,22 @@ func newListView(a *App) *listView {
 		a.selectEntry(l.entries[id])
 	}
 
-	empty := container.NewVBox(
-		container.NewCenter(sized(64, 64, widget.NewIcon(iconKey))),
-		widget.NewLabelWithStyle("Empty", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
-		widget.NewLabelWithStyle("add with + button above", fyne.TextAlignCenter, fyne.TextStyle{}),
+	// The empty list of KeeWeb is the logo, "Empty" and a hint, all in the muted color.
+	mutedLabel := func(text string, size float32, bold bool) fyne.CanvasObject {
+		t := newCLabel(text, theme.ColorNamePlaceHolder)
+		t.Natural = true
+		t.Center = true
+		t.SetSize(size)
+		if bold {
+			t.SetStyle(fyne.TextStyle{Bold: true})
+		}
+		return t
+	}
+	emptyIcon := widget.NewIcon(theme.NewDisabledResource(iconKey))
+	empty := container.New(layout.NewCustomPaddedVBoxLayout(10),
+		container.NewCenter(sized(80, 80, emptyIcon)),
+		mutedLabel("Empty", 2.0, true),
+		mutedLabel("add with + button above", 1.0, false),
 	)
 	l.empty = container.NewCenter(empty)
 	l.stack = container.NewStack(container.NewThemeOverride(l.list, noHighlight{}), l.empty)

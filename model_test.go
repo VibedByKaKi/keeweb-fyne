@@ -166,13 +166,13 @@ func TestSort(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := v.AllEntries()
-	sortEntries(list, "title")
+	sortEntries(list, "title", "", false)
 	for i := 1; i < len(list); i++ {
 		if strings.ToLower(list[i-1].Title) > strings.ToLower(list[i].Title) {
 			t.Fatalf("%q before %q", list[i-1].Title, list[i].Title)
 		}
 	}
-	sortEntries(list, "-title")
+	sortEntries(list, "-title", "", false)
 	for i := 1; i < len(list); i++ {
 		if strings.ToLower(list[i-1].Title) < strings.ToLower(list[i].Title) {
 			t.Fatalf("%q before %q", list[i-1].Title, list[i].Title)

@@ -769,7 +769,47 @@ var sortOptions = []SortOption{
 	{"-attachments", "Attachments"}, {"-rank", "Auto"},
 }
 
-func sortEntries(list []*Entry, by string) {
+// stringRank is how well a value matches the search, like Ranking.getStringRank of KeeWeb: 10 for the same text, 5
+// when one starts with the other, 3 when one contains the other.
+func stringRank(search, value string) int {
+	search, value = strings.ToLower(search), strings.ToLower(value)
+	if search == "" || value == "" {
+		return 0
+	}
+	switch ix := strings.Index(search, value); {
+	case ix == 0 && len(search) == len(value):
+		return 10
+	case ix == 0:
+		return 5
+	case ix > 0:
+		return 3
+	}
+	switch ix := strings.Index(value, search); {
+	case ix == 0:
+		return 5
+	case ix > 0:
+		return 3
+	}
+	return 0
+}
+
+// rank is the relevance of an entry for a search, from the weights of the fields in KeeWeb.
+func (e *Entry) rank(search string, protected bool) int {
+	if search == "" {
+		return 0
+	}
+	n := stringRank(search, e.Title)*10 + stringRank(search, e.URL)*8 + stringRank(search, e.User)*5 + stringRank(search, e.Notes)*2
+	for _, f := range e.Custom {
+		if f.Protected && !protected {
+			continue
+		}
+		n += stringRank(search, f.Value) * 2
+	}
+	return n
+}
+
+// sortEntries orders the list. The Auto order puts the best match for the search first.
+func sortEntries(list []*Entry, by string, search string, protected bool) {
 	desc := strings.HasPrefix(by, "-")
 	key := strings.TrimPrefix(by, "-")
 	less := func(a, b *Entry) bool {
@@ -791,6 +831,9 @@ func sortEntries(list []*Entry, by string) {
 	}
 	sort.SliceStable(list, func(i, j int) bool {
 		if key == "rank" {
+			if ri, rj := list[i].rank(search, protected), list[j].rank(search, protected); ri != rj {
+				return ri > rj
+			}
 			return strings.ToLower(list[i].Title) < strings.ToLower(list[j].Title)
 		}
 		if desc {

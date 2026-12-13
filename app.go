@@ -264,9 +264,6 @@ func (a *App) addVault(v *Vault) {
 	a.selected = nil
 	a.showDetails = false
 	a.filter = Filter{Kind: filterAll}
-	if v.Created && len(a.vaults) == 1 {
-		a.filter = Filter{Kind: filterGroup, Group: v.Root, Vault: v}
-	}
 	a.list.search.SetText("")
 	a.autoSelect()
 	a.refreshAll()
@@ -392,6 +389,14 @@ func (a *App) toggleSettings() {
 	a.updateScreens()
 }
 
+// searchOptions are the options of the search. With the advanced panel closed, KeeWeb searches the plain way.
+func (a *App) searchOptions() SearchOptions {
+	if a.opts.Advanced {
+		return a.opts
+	}
+	return defaultSearch()
+}
+
 // visibleEntries applies the menu filter, the search and the sort order.
 func (a *App) visibleEntries() []*Entry {
 	var out []*Entry
@@ -406,13 +411,13 @@ func (a *App) visibleEntries() []*Entry {
 			if a.filter.Kind == filterGroup && a.fa.Preferences().Bool("hideSubgroups") && e.Group != a.filter.Group {
 				continue
 			}
-			if a.query != "" && (e.Group.searchOff() || !a.opts.match(e, a.query)) {
+			if a.query != "" && (e.Group.searchOff() || !a.searchOptions().match(e, a.query)) {
 				continue
 			}
 			out = append(out, e)
 		}
 	}
-	sortEntries(out, a.sortBy)
+	sortEntries(out, a.sortBy, a.query, a.opts.Advanced && a.opts.Protect)
 	return out
 }
 
