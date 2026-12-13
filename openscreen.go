@@ -495,7 +495,7 @@ func (s *openScreen) openSelected() {
 				}
 				// A browser and a phone do not tell the folder, so a stored file of this name may be the same file or
 				// another one. The user decides.
-				if stored != "" && !open(stored) && !f.cached && f.path == "" {
+				if stored != "" && !open(stored) && !f.cached {
 					dialog.NewCustomConfirm("File already stored", "Replace", "Keep both",
 						wrapLabel("A file named "+stored+" is already stored in the app. Replace it with this file, or keep both?"),
 						func(replace bool) { finish(!replace) }, s.a.win).Show()
