@@ -2,10 +2,12 @@ package main
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -274,4 +276,92 @@ func (d *detailsView) optionsButton(key string, value func() string, protected b
 		}
 	}
 	return b
+}
+
+// pickDate opens a calendar to set when the entry expires.
+func (d *detailsView) pickDate(e *Entry) {
+	start := time.Now()
+	if e.Expires {
+		start = e.Expiry.Local()
+	}
+	chosen := start
+	cal := widget.NewCalendar(start, func(t time.Time) { chosen = t })
+	var dlg *dialog.CustomDialog
+	ok := widget.NewButton("OK", func() {
+		dlg.Hide()
+		e.Expires = true
+		e.Expiry = time.Date(chosen.Year(), chosen.Month(), chosen.Day(), 0, 0, 0, 0, time.Local)
+		d.touch(e)
+		d.show(e)
+	})
+	ok.Importance = widget.HighImportance
+	clear := widget.NewButton("Clear", func() {
+		dlg.Hide()
+		e.Expires = false
+		d.touch(e)
+		d.show(e)
+	})
+	cancel := widget.NewButton("Cancel", func() { dlg.Hide() })
+	dlg = dialog.NewCustomWithoutButtons("Expires", container.NewVBox(cal, container.NewHBox(ok, clear, cancel)), d.a.win)
+	dlg.Show()
+}
+
+// userSuggestions are the user names of the files that start with what was typed, the most used first.
+func (a *App) userSuggestions(part string) []string {
+	part = strings.ToLower(strings.TrimSpace(part))
+	if part == "" {
+		return nil
+	}
+	count := map[string]int{}
+	for _, v := range a.vaults {
+		for _, e := range v.AllEntries() {
+			if e.User != "" && strings.HasPrefix(strings.ToLower(e.User), part) && !strings.EqualFold(e.User, part) {
+				count[e.User]++
+			}
+		}
+	}
+	var out []string
+	for u := range count {
+		out = append(out, u)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if count[out[i]] != count[out[j]] {
+			return count[out[i]] > count[out[j]]
+		}
+		return out[i] < out[j]
+	})
+	if len(out) > 5 {
+		out = out[:5]
+	}
+	return out
+}
+
+// tagSuggestions are the whole texts of the Tags field, with its last tag completed to a tag that the files have.
+func (a *App) tagSuggestions(text string) []string {
+	cut := strings.LastIndexAny(text, ",;:")
+	head, last := text[:cut+1], strings.ToLower(strings.TrimSpace(text[cut+1:]))
+	if last == "" {
+		return nil
+	}
+	have := map[string]bool{}
+	for _, t := range splitTags(text[:cut+1]) {
+		have[strings.ToLower(t)] = true
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, v := range a.vaults {
+		for _, t := range v.Tags() {
+			k := strings.ToLower(t)
+			if seen[k] || have[k] || !strings.HasPrefix(k, last) || k == last {
+				continue
+			}
+			seen[k] = true
+			out = append(out, strings.TrimSpace(head+" "+t))
+		}
+	}
+	sort.Strings(out)
+	if len(out) > 5 {
+		out = out[:5]
+	}
+	return out
 }

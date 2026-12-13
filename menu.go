@@ -104,6 +104,7 @@ func (m *menuView) refresh() {
 	trash := m.item(iconFor("trash", ""), "Trash", f.Kind == filterTrash, 0, func() { a.setFilter(Filter{Kind: filterTrash}) })
 	if f.Kind == filterTrash {
 		empty := newIconButton(iconMinus, func() { m.confirmEmptyTrash() })
+		empty.Tip = "Empty Trash"
 		trash.content = container.NewBorder(nil, nil, nil, empty, trash.content)
 	}
 	trashRow = container.NewVBox(widget.NewSeparator(), inset(trash))

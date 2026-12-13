@@ -332,3 +332,21 @@ func TestStoredFileOrigin(t *testing.T) {
 		t.Error("renaming a file that is not stored made a copy")
 	}
 }
+
+func TestSuggestions(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	a.openScreen.openDemo()
+	if got := a.userSuggestions("sm"); len(got) == 0 || got[0] != "smith" {
+		t.Errorf("user suggestions for sm are %v, want smith first", got)
+	}
+	if got := a.userSuggestions("smith"); len(got) != 0 {
+		t.Errorf("a full name suggests %v", got)
+	}
+	got := a.tagSuggestions("Work, Int")
+	if len(got) == 0 || got[0] != "Work, Internet" {
+		t.Errorf("tag suggestions are %v, want Work, Internet", got)
+	}
+	if got := a.tagSuggestions("Internet, Int"); len(got) != 0 {
+		t.Errorf("a tag that is already in the list is suggested: %v", got)
+	}
+}

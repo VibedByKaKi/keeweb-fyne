@@ -41,6 +41,8 @@ type detailsView struct {
 	otpGen int
 	// lastRefresh redraws the text of the value box that was built last.
 	lastRefresh func()
+	// suggestNext gives the next value box a list of suggestions for what is typed in it.
+	suggestNext func(text string) []string
 	// markdownNext makes the next value box render its text as Markdown.
 	markdownNext bool
 }
@@ -147,6 +149,7 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	colorBtn.Pad = 4
 	colorBtn.IconPx = 30
 	colorBtn.OnTap = func() { d.colorMenu(e, colorBtn) }
+	colorBtn.Tip = "Change color"
 
 	d.titleText = newCLabel(titleOf(e), theme.ColorNameForeground)
 	d.titleText.SetSize(2.0)
@@ -206,6 +209,7 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 		d.pickingIcon = !d.pickingIcon
 		d.show(e)
 	}
+	iconBtn.Tip = "Change icon"
 	iconBtn.W, iconBtn.H = 48, 42
 	iconBtn.IconPx = 30
 	header := container.New(&rowLayout{Gap: 0, Stretch: 1}, colorBtn, titleBox, iconBtn)
@@ -273,6 +277,10 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 		del = newIconButton(iconMinus, func() { d.deleteForever(e) })
 	} else {
 		del = newIconButton(theme.DeleteIcon(), func() { d.moveToTrash(e) })
+	}
+	del.Tip = "Delete"
+	if inTrash {
+		del.Tip = "Delete permanently"
 	}
 	del.W, del.H = 39, 42
 	att := container.NewHBox()
@@ -542,10 +550,32 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 	})
 	bar := container.NewHBox(layout.NewSpacer(), cancel, apply)
 	bar.Hide()
+	// While a field is edited, the user names or the tags that fit what was typed are listed under it. A click takes one.
+	suggestBox := container.New(layout.NewCustomPaddedVBoxLayout(0))
+	suggestBox.Hide()
+	if suggest := d.suggestNext; suggest != nil {
+		d.suggestNext = nil
+		editor.OnChanged = func(t string) {
+			suggestBox.Objects = nil
+			for _, opt := range suggest(t) {
+				opt := opt
+				r := newTapRow(newCLabel(opt, theme.ColorNameForeground), func() {
+					editor.SetText(opt)
+					commit()
+					d.a.win.Canvas().Unfocus()
+				})
+				r.Pad = fyne.NewSize(6, 2)
+				suggestBox.Add(r)
+			}
+			setVisible(suggestBox, len(suggestBox.Objects) > 0)
+			suggestBox.Refresh()
+		}
+	}
 	baseCommit := commit
 	commit = func() {
 		baseCommit()
 		bar.Hide()
+		suggestBox.Hide()
 	}
 	editor.OnBlur = commit
 	editor.OnSubmitted = func(string) {
@@ -572,7 +602,7 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 			setDisplay(shown())
 		}
 	}
-	return container.NewThemeOverride(container.NewVBox(container.NewStack(row, editor), bar), compactTheme{}), start, row
+	return container.NewThemeOverride(container.NewVBox(container.NewStack(row, editor), suggestBox, bar), compactTheme{}), start, row
 }
 
 func (d *detailsView) textField(e *Entry, label, value string, multiline, password bool, set func(string), key string) fyne.CanvasObject {
@@ -584,6 +614,12 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 		return v
 	}
 	d.markdownNext = key == "Notes"
+	switch key {
+	case "UserName":
+		d.suggestNext = func(t string) []string { return d.a.userSuggestions(t) }
+	case "Tags":
+		d.suggestNext = func(t string) []string { return d.a.tagSuggestions(t) }
+	}
 	box, start, valueRow := d.valueBox(e, value, multiline, password, shown, set, func() {
 		if key == "Tags" {
 			d.a.menu.refresh()
@@ -741,8 +777,34 @@ func (d *detailsView) expiresField(e *Entry) fyne.CanvasObject {
 	if e.Expires {
 		initial = e.Expiry.Local().Format("2006-01-02")
 	}
-	box, _, _ := d.valueBox(e, initial, false, false, shown, set, func() { d.show(e) }, nil)
-	return container.New(fieldLayout{}, d.label("Expires", func() string { return shown() }), box)
+	box, _, valueRow := d.valueBox(e, initial, false, false, shown, set, func() { d.show(e) }, nil)
+	// The calendar button opens a date picker, in place of the one that a browser gives the date input of KeeWeb.
+	cal := newIconButton(iconCalendar, func() { d.pickDate(e) })
+	cal.Tip = "Pick a date"
+	cal.Pad, cal.IconPx = 1, 16
+	cal.Hide()
+	if !d.a.isMobile() && valueRow != nil {
+		prev := valueRow.OnHover
+		valueRow.OnHover = func(in bool) {
+			if prev != nil {
+				prev(in)
+			}
+			if in {
+				cal.Show()
+			} else {
+				time.AfterFunc(500*time.Millisecond, func() {
+					fyne.Do(func() {
+						if !cal.hovered && !valueRow.hovered {
+							cal.Hide()
+						}
+					})
+				})
+			}
+		}
+	} else {
+		cal.Show()
+	}
+	return container.New(fieldLayout{}, d.label("Expires", func() string { return shown() }), container.NewBorder(nil, nil, nil, cal, box))
 }
 
 func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {

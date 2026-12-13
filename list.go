@@ -194,7 +194,9 @@ func newListView(a *App) *listView {
 		a.main.Refresh()
 	})
 	l.newBtn = newIconButton(theme.ContentAddIcon(), func() { l.createMenu() })
+	l.newBtn.Tip = "Add New"
 	l.sortBtn = newIconButton(iconSortAsc, func() { l.sortMenu() })
+	l.sortBtn.Tip = "Sort"
 
 	l.adv = container.NewVBox()
 	l.searchBorder = canvas.NewRectangle(color.Transparent)

@@ -167,10 +167,13 @@ type iconButton struct {
 	hovered bool
 	// OnHover is called when the pointer enters or leaves the button.
 	OnHover func(bool)
-	Pad     float32
-	bg      *canvas.Rectangle
-	W, H    float32
-	IconPx  float32
+	// Tip is the text that shows under the button while the pointer is over it.
+	Tip    string
+	tip    tipState
+	Pad    float32
+	bg     *canvas.Rectangle
+	W, H   float32
+	IconPx float32
 	// Selected draws the button with the selection color.
 	Selected bool
 }
@@ -194,12 +197,14 @@ func (b *iconButton) iconSize() float32 {
 func (b *iconButton) CreateRenderer() fyne.WidgetRenderer { return &iconButtonRenderer{b: b} }
 func (b *iconButton) Tapped(*fyne.PointEvent) {
 	markActive()
+	b.tip.disarm()
 	if b.OnTap != nil {
 		b.OnTap()
 	}
 }
 func (b *iconButton) MouseIn(*desktop.MouseEvent) {
 	b.hovered = true
+	b.tip.arm(b, b.Tip)
 	b.Refresh()
 	if b.OnHover != nil {
 		b.OnHover(true)
@@ -208,6 +213,7 @@ func (b *iconButton) MouseIn(*desktop.MouseEvent) {
 func (b *iconButton) MouseMoved(*desktop.MouseEvent) { markActive() }
 func (b *iconButton) MouseOut() {
 	b.hovered = false
+	b.tip.disarm()
 	b.Refresh()
 	if b.OnHover != nil {
 		b.OnHover(false)
