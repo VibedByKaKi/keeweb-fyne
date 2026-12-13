@@ -766,7 +766,34 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 		}
 		return e.Custom[i].Value
 	}
-	opts := d.optionsButton(f.Key, current, f.Protected, valueRow)
+	custom := func() []popupRow {
+		if i >= len(e.Custom) {
+			return nil
+		}
+		lock, icon := "Lock this field", theme.VisibilityOffIcon()
+		if e.Custom[i].Protected {
+			lock, icon = "Unlock this field", theme.VisibilityIcon()
+		}
+		return []popupRow{
+			{Icon: widget.NewIcon(icon), Text: lock, Action: func() {
+				e.Custom[i].Protected = !e.Custom[i].Protected
+				d.touch(e)
+				d.show(e)
+			}},
+			{Icon: widget.NewIcon(theme.DocumentCreateIcon()), Text: "Rename", Action: func() {
+				d.a.promptText("Rename field", "Name", e.Custom[i].Key, func(name string) {
+					name = strings.TrimSpace(name)
+					if name == "" || name == e.Custom[i].Key {
+						return
+					}
+					e.Custom[i].Key = nextFieldName(e, name)
+					d.touch(e)
+					d.show(e)
+				})
+			}},
+		}
+	}
+	opts := d.optionsButton(f.Key, current, f.Protected, valueRow, custom)
 	return container.New(fieldLayout{}, d.label(f.Key, current), container.NewBorder(nil, nil, nil, opts, box))
 }
 

@@ -231,7 +231,7 @@ func (a *App) normalizeTags(in []string) []string {
 
 // optionsButton is the chevron at the end of a field that opens its menu: Copy, and Reveal or Hide for a protected
 // value. It shows while the pointer is over the field, on a desktop, like in KeeWeb.
-func (d *detailsView) optionsButton(key string, value func() string, protected bool, row *tapRow) *iconButton {
+func (d *detailsView) optionsButton(key string, value func() string, protected bool, row *tapRow, extra ...func() []popupRow) *iconButton {
 	b := newIconButton(theme.MenuDropDownIcon(), nil)
 	b.Pad = 2
 	b.Hide()
@@ -246,6 +246,9 @@ func (d *detailsView) optionsButton(key string, value func() string, protected b
 				d.shownSecrets[key] = !d.shownSecrets[key]
 				d.show(d.entry)
 			}})
+		}
+		for _, x := range extra {
+			rows = append(rows, x()...)
 		}
 		d.a.showDropdown(b, rows)
 	}
