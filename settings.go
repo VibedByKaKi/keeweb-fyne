@@ -592,6 +592,20 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 		}
 		match := confirm.Text == pass.Text
 		setVisible(confirmWarn, confirm.Text != "" && !match)
+		if match && pass.Text == "" {
+			// KeeWeb asks before it leaves a file with no password.
+			dialog.NewCustomConfirm("Empty password", "Yes", "No",
+				wrapLabel("Saving database with an empty password makes it completely unprotected. Do you really want to do it?"), func(ok bool) {
+					if ok {
+						v.Password = ""
+						v.setModified()
+						a.foot.refresh()
+					} else {
+						pass.SetText(v.Password)
+					}
+				}, a.win).Show()
+			return
+		}
 		if match {
 			v.Password = pass.Text
 			v.setModified()

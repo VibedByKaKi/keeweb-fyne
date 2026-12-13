@@ -577,7 +577,7 @@ func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
 		}
 	})
 	gen.OnTap = func() {
-		d.a.generatorFor(gen, func(p string) {
+		d.a.generatorFor(gen, e.Password, func(p string) {
 			e.Password = p
 			d.touch(e)
 			d.show(e)

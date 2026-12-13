@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -114,5 +115,41 @@ func TestAppStorageKeepsFiles(t *testing.T) {
 	a.forgetLast(a.last[1])
 	if _, ok := a.cachedData("Work"); ok {
 		t.Error("deleting a listed file keeps its copy")
+	}
+}
+
+func TestGeneratorPresets(t *testing.T) {
+	for _, p := range genPresets {
+		for i := 0; i < 50; i++ {
+			pw := p.generate()
+			if n := len([]rune(pw)); n != p.Length {
+				t.Fatalf("%s made %q with %d characters, want %d", p.Name, pw, n, p.Length)
+			}
+		}
+	}
+	pin := genPresets[4].generate()
+	for _, r := range pin {
+		if r < '0' || r > '9' {
+			t.Errorf("PIN %q has %q", pin, r)
+		}
+	}
+	mac := genPresets[5].generate()
+	for i, r := range mac {
+		if i%3 == 2 && r != '-' {
+			t.Errorf("MAC address %q has %q at %d, want a dash", mac, r, i)
+		}
+	}
+	// Every selected range is used.
+	o := genOptions{Length: 6, Upper: true, Lower: true, Digits: true, Special: true}
+	for i := 0; i < 200; i++ {
+		pw := o.generate()
+		for _, set := range []string{rangeUpper, rangeLower, rangeDigits, rangeSpecial} {
+			if !strings.ContainsAny(pw, set) {
+				t.Fatalf("%q misses a range", pw)
+			}
+		}
+	}
+	if d := derivedGen("Ab1!"); !d.Upper || !d.Lower || !d.Digits || !d.Special || d.Brackets || d.Length != 4 {
+		t.Errorf("derived options are %+v", d)
 	}
 }

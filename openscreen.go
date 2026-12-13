@@ -179,6 +179,10 @@ func newOpenScreen(a *App) *openScreen {
 		}
 		u := uris[0]
 		if lower := strings.ToLower(u.Name()); strings.HasSuffix(lower, ".kdbx") || strings.HasSuffix(lower, ".kdb") {
+			if err := badFile(u.Name()); err != nil {
+				a.showError("Bad file", err)
+				return
+			}
 			if a.hasVaults() {
 				a.openFromAnywhere()
 			}
@@ -296,7 +300,7 @@ func (s *openScreen) pickFile() {
 		pf.data = data
 		s.setFile(pf)
 	}, s.a.win)
-	d.SetFilter(storage.NewExtensionFileFilter([]string{".kdbx", ".kdb"}))
+	d.SetFilter(storage.NewExtensionFileFilter([]string{".kdbx"}))
 	d.Show()
 }
 
@@ -316,6 +320,17 @@ func (s *openScreen) pickKeyFile() {
 		s.keyRow.Refresh()
 	}, s.a.win)
 	d.Show()
+}
+
+// badFile explains why a file that was picked cannot be opened, or returns nil.
+func badFile(name string) error {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".kdbx":
+		return nil
+	case ".kdb":
+		return errString("You are opening an old version format file (KDB). This app supports only new format (kdbx), please use KeePass v2 to convert between them.")
+	}
+	return errString("This file format is not supported. This app works with KeePass database format files (kdbx).")
 }
 
 func (s *openScreen) setFile(f *pendingFile) {
