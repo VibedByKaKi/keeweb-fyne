@@ -567,3 +567,56 @@ func (l shareLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 func (a *App) sixty(o fyne.CanvasObject) fyne.CanvasObject {
 	return container.New(shareLayout{a: a}, o)
 }
+
+// dragSep is the line between two panes, which the pointer can drag to change their width, like in KeeWeb. which is 1
+// for the line after the menu and 2 for the one after the list.
+type dragSep struct {
+	widget.BaseWidget
+	a     *App
+	which int
+}
+
+func newDragSep(a *App, which int) *dragSep {
+	d := &dragSep{a: a, which: which}
+	d.ExtendBaseWidget(d)
+	return d
+}
+
+func (d *dragSep) CreateRenderer() fyne.WidgetRenderer {
+	return &dragSepRenderer{d: d, line: canvas.NewRectangle(theme.Color(theme.ColorNameSeparator))}
+}
+
+func (d *dragSep) Cursor() desktop.Cursor { return desktop.HResizeCursor }
+
+func (d *dragSep) Dragged(e *fyne.DragEvent) {
+	a := d.a
+	if d.which == 1 {
+		a.menuW = fyne.Max(130, fyne.Min(300, a.menuW+e.Dragged.DX))
+	} else {
+		a.listW = fyne.Max(200, fyne.Min(600, a.listW+e.Dragged.DX))
+	}
+	a.main.Refresh()
+}
+
+func (d *dragSep) DragEnd() {
+	p := d.a.fa.Preferences()
+	p.SetInt("menuViewWidth", int(d.a.menuW))
+	p.SetInt("listViewWidth", int(d.a.listW))
+}
+
+type dragSepRenderer struct {
+	d    *dragSep
+	line *canvas.Rectangle
+}
+
+func (r *dragSepRenderer) Layout(s fyne.Size) {
+	r.line.Move(fyne.NewPos((s.Width-1)/2, 0))
+	r.line.Resize(fyne.NewSize(1, s.Height))
+}
+func (r *dragSepRenderer) MinSize() fyne.Size { return fyne.NewSize(1, 1) }
+func (r *dragSepRenderer) Refresh() {
+	r.line.FillColor = theme.Color(theme.ColorNameSeparator)
+	r.line.Refresh()
+}
+func (r *dragSepRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.line} }
+func (r *dragSepRenderer) Destroy()                     {}

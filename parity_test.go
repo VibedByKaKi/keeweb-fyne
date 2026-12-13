@@ -206,3 +206,23 @@ func TestRememberedKeyFile(t *testing.T) {
 		t.Error("a key file is remembered with the setting off")
 	}
 }
+
+func TestDraggingTheDividers(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	a.openScreen.openDemo()
+	menuSep := a.main.Objects[1].(*dragSep)
+	listSep := a.main.Objects[3].(*dragSep)
+	menuSep.Dragged(&fyne.DragEvent{Dragged: fyne.Delta{DX: 30}})
+	listSep.Dragged(&fyne.DragEvent{Dragged: fyne.Delta{DX: -50}})
+	r := layoutReport(a)
+	near(t, "menu width", r["menu"].(rect).W, 210, 1)
+	near(t, "list width", r["list"].(rect).W, 250, 1)
+	menuSep.Dragged(&fyne.DragEvent{Dragged: fyne.Delta{DX: 500}})
+	if a.menuW != 300 {
+		t.Errorf("the menu is %v wide, want at most 300", a.menuW)
+	}
+	menuSep.DragEnd()
+	if a.fa.Preferences().Int("menuViewWidth") != 300 {
+		t.Error("the width is not kept")
+	}
+}

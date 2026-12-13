@@ -64,12 +64,21 @@ type App struct {
 
 	shortcuts map[shortcutKey]func()
 
+	// menuW and listW are the widths of the menu and of the list, which the user can drag.
+	menuW, listW float32
+
 	// lastAction is when the user last did something, as unix nanoseconds, for the Auto lock setting.
 	lastAction atomic.Int64
 }
 
 func newApp(fa fyne.App, win fyne.Window) *App {
-	a := &App{fa: fa, win: win, opts: defaultSearch(), sortBy: "title"}
+	a := &App{fa: fa, win: win, opts: defaultSearch(), sortBy: "title", menuW: menuWidth, listW: listWidth}
+	if w := fa.Preferences().Int("menuViewWidth"); w >= 130 && w <= 300 {
+		a.menuW = float32(w)
+	}
+	if w := fa.Preferences().Int("listViewWidth"); w >= 200 && w <= 600 {
+		a.listW = float32(w)
+	}
 	if s := fa.Preferences().String("lastFiles"); s != "" {
 		_ = json.Unmarshal([]byte(s), &a.last)
 	}
@@ -93,7 +102,7 @@ func (a *App) build() fyne.CanvasObject {
 	a.settings = newSettingsView(a)
 	a.group = newGroupPanel(a)
 
-	a.main = container.New(&paneLayout{a: a}, a.menu.root, widget.NewSeparator(), a.list.root, widget.NewSeparator(), a.det.root, a.group.root)
+	a.main = container.New(&paneLayout{a: a}, a.menu.root, newDragSep(a, 1), a.list.root, newDragSep(a, 2), a.det.root, a.group.root)
 	a.body = container.NewStack(a.openScreen.root, a.main, a.settings.root)
 	a.bg = canvas.NewRectangle(theme.Color(theme.ColorNameBackground))
 	a.refreshAll()
@@ -522,9 +531,10 @@ func (l *paneLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 		}
 		setVisible(menu, true)
 		setVisible(sep1, true)
-		place(menu, 0, menuWidth)
-		place(sep1, menuWidth, 1)
-		place(grp, menuWidth+1, size.Width-menuWidth-1)
+		mw := l.a.menuW
+		place(menu, 0, mw)
+		place(sep1, mw-2, 5)
+		place(grp, mw+1, size.Width-mw-1)
 		return
 	}
 	setVisible(grp, false)
@@ -548,9 +558,9 @@ func (l *paneLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 		}
 		return
 	}
-	lw := float32(listWidth)
-	if size.Width-menuWidth-lw < 260 {
-		lw = size.Width - menuWidth - 260
+	lw := l.a.listW
+	if size.Width-l.a.menuW-lw < 260 {
+		lw = size.Width - l.a.menuW - 260
 		if lw < 200 {
 			lw = 200
 		}
@@ -558,11 +568,13 @@ func (l *paneLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	for _, o := range objs {
 		setVisible(o, true)
 	}
-	place(menu, 0, menuWidth)
-	place(sep1, menuWidth, 1)
-	place(list, menuWidth+1, lw)
-	place(sep2, menuWidth+1+lw, 1)
-	place(det, menuWidth+2+lw, size.Width-menuWidth-2-lw)
+	mw := l.a.menuW
+	place(menu, 0, mw)
+	// The dividers are 1 px lines inside a wider area, where they can be dragged.
+	place(sep1, mw-2, 5)
+	place(list, mw+1, lw)
+	place(sep2, mw+1+lw-2, 5)
+	place(det, mw+2+lw, size.Width-mw-2-lw)
 }
 
 // deskOnly keeps its child at zero size in the single pane layout, so a phone gives the room back.
