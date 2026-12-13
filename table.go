@@ -102,11 +102,12 @@ func (l *listView) buildTable() {
 		func() (int, int) { return len(l.entries), 1 + len(a.enabledColumns()) },
 		func() fyne.CanvasObject {
 			bg := canvas.NewRectangle(color.Transparent)
-			return container.NewStack(bg, newCLabel("", theme.ColorNameForeground), widget.NewIcon(entryIconRes(0, "")))
+			return container.NewStack(bg, newCLabel("", theme.ColorNameForeground), container.NewCenter(sized(14, 14, widget.NewIcon(entryIconRes(0, "")))))
 		},
 		func(id widget.TableCellID, o fyne.CanvasObject) {
 			st := o.(*fyne.Container)
-			bg, label, icon := st.Objects[0].(*canvas.Rectangle), st.Objects[1].(*clabel), st.Objects[2].(*widget.Icon)
+			bg, label, iconBox := st.Objects[0].(*canvas.Rectangle), st.Objects[1].(*clabel), st.Objects[2].(*fyne.Container)
+			icon := iconBox.Objects[0].(*fyne.Container).Objects[0].(*widget.Icon)
 			if id.Row >= len(l.entries) {
 				return
 			}
@@ -120,12 +121,12 @@ func (l *listView) buildTable() {
 			}
 			bg.Refresh()
 			if id.Col == 0 {
-				icon.Show()
+				iconBox.Show()
 				label.Hide()
 				icon.SetResource(entryIconRes(e.IconID, e.Color))
 				return
 			}
-			icon.Hide()
+			iconBox.Hide()
 			label.Show()
 			cols := a.enabledColumns()
 			if id.Col-1 < len(cols) {
@@ -135,6 +136,7 @@ func (l *listView) buildTable() {
 			}
 		})
 	l.table.ShowHeaderColumn = false
+	l.table.HideSeparators = true
 	l.table.CreateHeader = func() fyne.CanvasObject {
 		return newTapRow(newCLabel("", theme.ColorNameForeground), nil)
 	}
@@ -156,9 +158,9 @@ func (l *listView) buildTable() {
 		text := col.Name
 		if col.Sort != "" && strings.TrimPrefix(a.sortBy, "-") == col.Sort {
 			if strings.HasPrefix(a.sortBy, "-") {
-				text += " ▼"
+				text += " ↓"
 			} else {
-				text += " ▲"
+				text += " ↑"
 			}
 		}
 		label.SetText(text)
