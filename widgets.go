@@ -28,12 +28,15 @@ const (
 // tapRow is a row that highlights on hover and selection and reports taps.
 type tapRow struct {
 	widget.BaseWidget
-	content   fyne.CanvasObject
-	bg        *canvas.Rectangle
-	OnTap     func()
-	OnSecond  func(pos fyne.Position)
-	OnHover   func(in bool)
-	OnDouble  func()
+	content  fyne.CanvasObject
+	bg       *canvas.Rectangle
+	OnTap    func()
+	OnSecond func(pos fyne.Position)
+	OnHover  func(in bool)
+	OnDouble func()
+	// OnDrag and OnDragEnd are called while the row is dragged, on a desktop.
+	OnDrag    func(*fyne.DragEvent)
+	OnDragEnd func()
 	OnTapAt   func(pos fyne.Position)
 	Selected  bool
 	Pad       fyne.Size

@@ -149,24 +149,7 @@ func (p *groupPanel) deleteGroup() {
 		return
 	}
 	parent := g.Parent
-	v := g.Vault
-	for i, c := range parent.Groups {
-		if c == g {
-			parent.Groups = append(parent.Groups[:i:i], parent.Groups[i+1:]...)
-			break
-		}
-	}
-	if v.TrashEnabled() && !g.Trash {
-		// KeeWeb moves the group with its entries into the recycle bin.
-		t := v.ensureTrash()
-		g.Parent = t
-		t.Groups = append(t.Groups, g)
-		markTrash(g)
-		g.Modified = time.Now()
-	} else {
-		v.forgetGroup(g)
-	}
-	v.setModified()
+	g.Vault.TrashGroup(g)
 	a.panel = ""
 	a.setFilter(Filter{Kind: filterGroup, Group: parent, Vault: parent.Vault})
 	a.refreshAll()

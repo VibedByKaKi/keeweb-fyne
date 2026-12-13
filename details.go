@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"image/color"
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
@@ -1012,27 +1015,55 @@ func (d *detailsView) addAttachment(e *Entry) {
 	}, d.a.win).Show()
 }
 
+// attachmentMenu previews an attachment, like KeeWeb: an image or text is shown, and any file can be saved or deleted.
 func (d *detailsView) attachmentMenu(e *Entry, i int) {
+	a := d.a
 	att := e.Attach[i]
-	items := []*fyne.MenuItem{
-		fyne.NewMenuItem("Download", func() {
-			s := dialog.NewFileSave(func(w fyne.URIWriteCloser, err error) {
-				if err != nil || w == nil {
-					return
-				}
-				defer w.Close()
-				_, _ = w.Write(att.Data)
-			}, d.a.win)
-			s.SetFileName(att.Name)
-			s.Show()
-		}),
-		fyne.NewMenuItem("Delete", func() {
+	var dlg *dialog.CustomDialog
+	var preview fyne.CanvasObject
+	lower := strings.ToLower(att.Name)
+	switch {
+	case strings.HasSuffix(lower, ".png") || strings.HasSuffix(lower, ".jpg") || strings.HasSuffix(lower, ".jpeg") || strings.HasSuffix(lower, ".gif"):
+		img := canvas.NewImageFromReader(bytes.NewReader(att.Data), att.Name)
+		img.FillMode = canvas.ImageFillContain
+		img.SetMinSize(fyne.NewSize(240, 200))
+		preview = img
+	case utf8.Valid(att.Data) && len(att.Data) <= 200*1024:
+		text := widget.NewLabel(string(att.Data))
+		text.Wrapping = fyne.TextWrapBreak
+		text.TextStyle = fyne.TextStyle{Monospace: true}
+		text.Selectable = true
+		sc := container.NewVScroll(text)
+		sc.SetMinSize(fyne.NewSize(280, 200))
+		preview = sc
+	default:
+		preview = container.NewCenter(sized(96, 96, widget.NewIcon(theme.NewDisabledResource(theme.FileIcon()))))
+	}
+	save := widget.NewButton("Save as…", func() {
+		s := dialog.NewFileSave(func(w fyne.URIWriteCloser, err error) {
+			if err != nil || w == nil {
+				return
+			}
+			defer w.Close()
+			_, _ = w.Write(att.Data)
+		}, a.win)
+		s.SetFileName(att.Name)
+		s.Show()
+	})
+	del := widget.NewButton("Delete", func() {
+		dlg.Hide()
+		if i < len(e.Attach) {
 			e.Attach = append(e.Attach[:i:i], e.Attach[i+1:]...)
 			d.touch(e)
 			d.show(e)
-		}),
-	}
-	widget.ShowPopUpMenuAtPosition(fyne.NewMenu("", items...), d.a.win.Canvas(), fyne.NewPos(d.root.Position().X+40, d.root.Size().Height-60))
+		}
+	})
+	del.Importance = widget.DangerImportance
+	body := container.NewBorder(wrapLabel(att.Name), container.NewHBox(save, del), nil, nil, preview)
+	dlg = dialog.NewCustom("Attachment", "Return to entry", body, a.win)
+	size := a.win.Canvas().Size()
+	dlg.Resize(fyne.NewSize(fyne.Min(520, size.Width-24), fyne.Min(420, size.Height-120)))
+	dlg.Show()
 }
 
 // otpField shows the current one-time code, which refreshes every second. Clicking the name copies the code, and

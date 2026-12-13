@@ -50,3 +50,6 @@ func init() {
 
 // reloadPage reloads the browser tab, for Settings, Advanced, Reload the app.
 func reloadPage() { js.Global().Get("location").Call("reload") }
+
+// capsLockOn tells whether the last key event of the page had Caps Lock on.
+func capsLockOn() bool { return js.Global().Get("keewebCaps").Truthy() }

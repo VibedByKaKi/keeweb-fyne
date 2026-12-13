@@ -66,6 +66,9 @@ type App struct {
 
 	shortcuts map[shortcutKey]func()
 
+	// drag is what the pointer is carrying while an entry or a group is dragged.
+	drag *dragState
+
 	// menuW and listW are the widths of the menu and of the list, which the user can drag.
 	menuW, listW float32
 

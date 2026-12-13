@@ -23,6 +23,10 @@ script = r"""
 					control: 'abcfgosuvxyz,'.split('').concat(['arrowleft', 'arrowright', 'backspace', 'delete', 'home', 'end', 'insert']),
 					alt: ['a', 'c', 'd', 'l', 'n', '2']
 				};
+				// The open screen warns when Caps Lock is on, and only a key event tells a page about it.
+				var caps = function (e) { window.keewebCaps = !!(e.getModifierState && e.getModifierState('CapsLock')); };
+				window.addEventListener('keydown', caps, true);
+				window.addEventListener('keyup', caps, true);
 				window.addEventListener('keydown', function (e) {
 					var k = (e.key || '').toLowerCase();
 					if (/^f([1-9]|1[0-2])$/.test(k)) { e.stopImmediatePropagation(); return; }

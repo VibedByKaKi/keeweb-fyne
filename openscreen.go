@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -47,6 +48,8 @@ type openScreen struct {
 	pass    *blurEntry
 	enter   *iconButton
 	enterIn *iconButton
+	// capsWarn is the Caps Lock warning above the field, which is empty most of the time.
+	capsWarn *widget.Label
 	// errBorder is the red line around the password field after a wrong password.
 	errBorder *canvas.Rectangle
 	message   *widget.Label
@@ -191,9 +194,14 @@ func newOpenScreen(a *App) *openScreen {
 	s.lastBox = container.NewVBox()
 
 	// The line above the field holds the Caps Lock warning of KeeWeb, which is empty most of the time.
-	passArea := container.NewVBox(container.New(layout.NewCustomPaddedLayout(35, 0, 0, 0), field), s.message, container.NewCenter(s.keyRow), s.lastBox)
+	s.capsWarn = widget.NewLabel("⚠ Caps Lock is on")
+	s.capsWarn.Importance = widget.LowImportance
+	s.capsWarn.Hide()
+	capsRow := sized(0, 35, container.NewBorder(nil, nil, nil, s.capsWarn, nil))
+	passArea := container.NewVBox(capsRow, field, s.message, container.NewCenter(s.keyRow), s.lastBox)
 	s.root = container.New(openLayout{}, s.icons, s.lower, passArea)
 	s.refreshLast()
+	s.watchCaps()
 
 	a.win.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) {
 		if len(uris) == 0 || a.panel != "" {
@@ -598,4 +606,22 @@ func (s *openScreen) applyRememberedKey(file string) {
 	}
 	s.keyText.SetText(s.keyName)
 	s.keyRow.Refresh()
+}
+
+// watchCaps shows the warning of KeeWeb while Caps Lock is on and the password field has the focus. Only the web build
+// can tell, because a browser reports it with the key events.
+func (s *openScreen) watchCaps() {
+	if !isWeb() {
+		return
+	}
+	go func() {
+		for range time.Tick(300 * time.Millisecond) {
+			fyne.Do(func() {
+				on := capsLockOn() && s.root.Visible() && s.pass.Visible() && s.a.win.Canvas().Focused() == fyne.Focusable(s.pass)
+				if on != s.capsWarn.Visible() {
+					setVisible(s.capsWarn, on)
+				}
+			})
+		}
+	}()
 }

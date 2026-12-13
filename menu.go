@@ -19,6 +19,8 @@ type menuView struct {
 	bg     *canvas.Rectangle
 	inner  *fyne.Container
 	colors bool
+	// targets are the lines that something can be dropped on.
+	targets []dropTarget
 }
 
 func newMenuView(a *App) *menuView {
@@ -45,6 +47,7 @@ func inset(o fyne.CanvasObject) fyne.CanvasObject {
 
 func (m *menuView) refresh() {
 	a := m.a
+	m.targets = nil
 	m.bg.FillColor = theme.Color(theme.ColorNameHeaderBackground)
 	m.bg.Refresh()
 	if !a.hasVaults() {
@@ -107,6 +110,7 @@ func (m *menuView) refresh() {
 		empty.Tip = "Empty Trash"
 		trash.content = container.NewBorder(nil, nil, nil, empty, trash.content)
 	}
+	m.targets = append(m.targets, dropTarget{obj: trash, trash: true})
 	trashRow = container.NewVBox(widget.NewSeparator(), inset(trash))
 
 	m.inner.Objects = []fyne.CanvasObject{container.NewBorder(container.NewVBox(top, tagBox), trashRow, nil, nil, container.NewVScroll(groups))}
@@ -140,6 +144,11 @@ func (m *menuView) addGroup(box *fyne.Container, g *Group, depth int) {
 		cog := newIconButton(theme.SettingsIcon(), nil)
 		cog.OnTap = func() { m.groupMenu(g, cog) }
 		row.content = container.NewBorder(nil, nil, nil, cog, row.content)
+	}
+	m.targets = append(m.targets, dropTarget{obj: row, group: g})
+	if g.Parent != nil {
+		row.OnDrag = func(e *fyne.DragEvent) { a.dragging(nil, g, g.Title(), e) }
+		row.OnDragEnd = a.dropAt
 	}
 	box.Add(inset(row))
 	if !g.Expanded {

@@ -22,6 +22,7 @@ type entryRow struct {
 	descr *clabel
 	box   *fyne.Container
 	app   *App
+	entry *Entry
 	bg    *canvas.Rectangle
 }
 
@@ -65,6 +66,7 @@ func (l rowHeight) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 }
 
 func (r *entryRow) set(e *Entry) {
+	r.entry = e
 	if r.app != nil && r.app.selected == e && !r.app.isMobile() {
 		r.bg.FillColor = theme.Color(ColorNameListSelected)
 		r.title.SetColorName(theme.ColorNameForegroundOnPrimary)

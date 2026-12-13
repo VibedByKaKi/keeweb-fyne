@@ -6,6 +6,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 )
 
 func newTestApp(t *testing.T, w, h float32) *App {
@@ -348,5 +349,59 @@ func TestSuggestions(t *testing.T) {
 	}
 	if got := a.tagSuggestions("Internet, Int"); len(got) != 0 {
 		t.Errorf("a tag that is already in the list is suggested: %v", got)
+	}
+}
+
+func TestMovingEntriesAndGroups(t *testing.T) {
+	v := NewVault("Test")
+	a := v.AddGroup(v.Root, "A")
+	b := v.AddGroup(v.Root, "B")
+	sub := v.AddGroup(a, "Sub")
+	e := v.AddEntry(a, "")
+	if !v.MoveEntry(e, b) || e.Group != b || len(a.Entries) != 0 || len(b.Entries) != 1 {
+		t.Fatal("the entry did not move to B")
+	}
+	if v.MoveEntry(e, b) {
+		t.Error("moving an entry to the group it is in reports a move")
+	}
+	if v.MoveGroup(a, sub) {
+		t.Error("a group went into a group under it")
+	}
+	if v.MoveGroup(v.Root, a) {
+		t.Error("the top group moved")
+	}
+	if !v.MoveGroup(sub, b) || sub.Parent != b || len(a.Groups) != 0 {
+		t.Fatal("Sub did not move under B")
+	}
+	// Into the trash and out of it.
+	v.TrashGroup(b)
+	if !b.Trash || !sub.Trash || !e.Group.Trash || b.Parent != v.Trash {
+		t.Fatal("B did not go to the trash with what is in it")
+	}
+	if !v.MoveGroup(b, v.Root) || b.Trash || sub.Trash || e.Group.Trash {
+		t.Fatal("B did not come back from the trash")
+	}
+}
+
+func TestDropOnTheMenu(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	a.openScreen.openDemo()
+	if len(a.menu.targets) == 0 {
+		t.Fatal("the menu has no line to drop on")
+	}
+	e := a.vaults[0].AllEntries()[0]
+	var target dropTarget
+	for _, tg := range a.menu.targets {
+		if tg.group != nil && tg.group != e.Group {
+			target = tg
+			break
+		}
+	}
+	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(target.obj)
+	size := target.obj.Size()
+	a.drag = &dragState{entry: e, pos: pos.Add(fyne.NewPos(size.Width/2, size.Height/2)), pop: widget.NewPopUp(widget.NewLabel("x"), a.win.Canvas())}
+	a.dropAt()
+	if e.Group != target.group {
+		t.Errorf("the entry is in %q, want %q", e.Group.Name, target.group.Name)
 	}
 }
