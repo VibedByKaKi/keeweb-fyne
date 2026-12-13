@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/tobischo/gokeepasslib/v3"
+)
 
 // The first change of an entry puts its previous state in the history, and the file keeps it.
 func TestHistoryKeepsThePreviousState(t *testing.T) {
@@ -121,7 +125,11 @@ func TestEncryptionSettingsRoundTrip(t *testing.T) {
 func TestUnknownCipherIsNotAES(t *testing.T) {
 	v := NewVault("T")
 	if !v.isV4() {
-		t.Skip("the new file is not KDBX4")
+		t.Fatal("the new file is not KDBX4")
+	}
+	v.db.Header.FileHeaders.CipherID = gokeepasslib.CipherTwoFish
+	if v.Cipher() != cipherTwofish {
+		t.Fatalf("cipher %s, want %s", v.Cipher(), cipherTwofish)
 	}
 	v.db.Header.FileHeaders.CipherID = []byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
 	if v.Cipher() != cipherOther {
