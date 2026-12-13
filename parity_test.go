@@ -226,3 +226,33 @@ func TestDraggingTheDividers(t *testing.T) {
 		t.Error("the width is not kept")
 	}
 }
+
+func TestTableView(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	a.openScreen.openDemo()
+	if a.list.table.Visible() {
+		t.Fatal("the table shows before the setting is on")
+	}
+	a.fa.Preferences().SetBool("tableView", true)
+	a.list.refresh()
+	if !a.list.table.Visible() || a.list.list.Visible() {
+		t.Fatal("the table view shows the table and not the list")
+	}
+	if n := len(a.enabledColumns()); n != 5 {
+		t.Errorf("%d columns by default, want 5", n)
+	}
+	a.setColumn("groupName", true)
+	if n := len(a.enabledColumns()); n != 6 {
+		t.Errorf("%d columns after adding one, want 6", n)
+	}
+	rows, cols := a.list.table.Length()
+	if rows != len(a.list.entries) || cols != 7 {
+		t.Errorf("the table is %d by %d", rows, cols)
+	}
+	phone := newTestApp(t, 412, 915)
+	phone.fa.Preferences().SetBool("tableView", true)
+	phone.openScreen.openDemo()
+	if phone.list.table.Visible() {
+		t.Error("a phone shows the list, not the table")
+	}
+}

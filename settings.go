@@ -260,6 +260,7 @@ func (s *settingsView) general() fyne.CanvasObject {
 		applyTheme(a.fa, prefs.StringWithFallback("theme", "System"))
 		a.refreshAll()
 	})
+	tableView := check("Entries list table view", "tableView", prefs.Bool("tableView"), func() { a.list.refresh() })
 	subgroups, _ := wrapCheck("Show entries from all subgroups", !prefs.Bool("hideSubgroups"), func(v bool) {
 		prefs.SetBool("hideSubgroups", !v)
 		a.list.refresh()
@@ -350,7 +351,7 @@ func (s *settingsView) general() fyne.CanvasObject {
 		bold("Language:"), a.sixty(language),
 		bold("Theme:"), cards, auto,
 		bold("Font size:"), fontSize,
-		subgroups,
+		subgroups, tableView,
 	)
 	for _, o := range function {
 		box.Add(o)

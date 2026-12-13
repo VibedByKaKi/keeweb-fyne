@@ -135,6 +135,7 @@ type listView struct {
 	clear   *iconButton
 	adv     *fyne.Container
 	list    *widget.List
+	table   *widget.Table
 	empty   fyne.CanvasObject
 	header  *fyne.Container
 	entries []*Entry
@@ -237,7 +238,9 @@ func newListView(a *App) *listView {
 		mutedLabel("add with + button above", 1.0, false),
 	)
 	l.empty = container.NewCenter(empty)
-	l.stack = container.NewStack(container.NewThemeOverride(l.list, noHighlight{}), l.empty)
+	l.buildTable()
+	l.table.Hide()
+	l.stack = container.NewStack(container.NewThemeOverride(l.list, noHighlight{}), container.NewThemeOverride(l.table, noHighlight{}), l.empty)
 	l.root = container.NewBorder(l.header, nil, nil, nil, l.stack)
 	l.buildAdvanced()
 	return l
@@ -426,6 +429,10 @@ func (l *listView) step(delta int) {
 		i = len(l.entries) - 1
 	}
 	a.selectEntry(l.entries[i])
+	if l.tableMode() {
+		l.table.ScrollTo(widget.TableCellID{Row: i, Col: 0})
+		return
+	}
 	l.list.ScrollTo(i)
 }
 
@@ -486,12 +493,21 @@ func (l *listView) refresh() {
 	l.styleSearch()
 	a := l.a
 	l.entries = a.visibleEntries()
+	table := l.tableMode()
 	if len(l.entries) == 0 {
 		l.list.Hide()
+		l.table.Hide()
 		l.empty.Show()
 	} else {
 		l.empty.Hide()
-		l.list.Show()
+		if table {
+			l.list.Hide()
+			l.table.Show()
+			l.layoutTable(a.listW)
+		} else {
+			l.table.Hide()
+			l.list.Show()
+		}
 	}
 	if a.filter.Kind == filterTrash {
 		l.newBtn.Hide()
@@ -504,10 +520,21 @@ func (l *listView) refresh() {
 		l.sortBtn.SetIcon(iconSortAsc)
 	}
 	l.list.Refresh()
+	l.table.Refresh()
 	l.highlight()
 }
 
 func (l *listView) highlight() {
+	if l.tableMode() {
+		l.table.Refresh()
+		for i, e := range l.entries {
+			if e == l.a.selected {
+				l.table.ScrollTo(widget.TableCellID{Row: i, Col: 0})
+				break
+			}
+		}
+		return
+	}
 	l.silent = true
 	l.list.UnselectAll()
 	l.silent = false
