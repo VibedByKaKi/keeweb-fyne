@@ -92,7 +92,19 @@ func MoveEntryToFile(e *Entry, g *Group) *Entry {
 	c.IgnoreIssues = e.IgnoreIssues
 	c.Custom = append([]Field(nil), e.Custom...)
 	c.Attach = append([]Attachment(nil), e.Attach...)
+	// The fields that the app does not model and the history come along. The entry keeps the new id, because the old one
+	// stays in the deleted objects of the first file. The history states point at the binaries of the first file, so they
+	// lose those references.
+	c.raw = e.raw.Clone()
+	c.raw.UUID = c.uuid
+	for i := range c.raw.Histories {
+		for j := range c.raw.Histories[i].Entries {
+			c.raw.Histories[i].Entries[j].Binaries = nil
+		}
+	}
+	c.History = e.History
 	c.NewEntry = false
+	c.captureState()
 	e.Vault.Remove(e)
 	g.Vault.setModified()
 	return c

@@ -22,7 +22,8 @@ const (
 	kdfArgon2id    = "Argon2id"
 	kdfAESName     = "AES"
 	megabyte       = 1024 * 1024
-	maxKdfMegabyte = 4096
+	maxKdfMegabyte = 4095
+	argon2Version  = 0x13
 )
 
 // formatLabel names the format of the file, such as "KDBX4".
@@ -81,17 +82,24 @@ func (v *Vault) SetKdf(name string) {
 		return
 	}
 	k := v.db.Header.FileHeaders.KdfParameters
-	if name != kdfAESName {
+	switch {
+	case name == kdfAESName:
+		k.UUID = gokeepasslib.KdfAES4
+		k.Iterations, k.Memory, k.Parallelism, k.Version = 0, 0, 0, 0
+		k.Rounds = 100000
+	case v.argon():
+		// Argon2d and Argon2id share their parameters, so only the function changes.
+		k.UUID = gokeepasslib.KdfArgon2
+		if name == kdfArgon2id {
+			k.UUID = gokeepasslib.KdfArgon2id
+		}
+	default:
 		k.UUID = gokeepasslib.KdfArgon2
 		if name == kdfArgon2id {
 			k.UUID = gokeepasslib.KdfArgon2id
 		}
 		k.Rounds = 0
-		k.Iterations, k.Memory, k.Parallelism = 2, 64*megabyte, 2
-	} else {
-		k.UUID = gokeepasslib.KdfAES4
-		k.Iterations, k.Memory, k.Parallelism = 0, 0, 0
-		k.Rounds = 100000
+		k.Iterations, k.Memory, k.Parallelism, k.Version = 2, 64*megabyte, 2, argon2Version
 	}
 	rand.Read(k.Salt[:])
 	v.setModified()
@@ -129,15 +137,19 @@ func (v *Vault) Argon2() (iterations, memory, parallelism int) {
 
 // SetArgon2 changes the Argon2 parameters. A value under 1, or a memory over the limit, is ignored.
 func (v *Vault) SetArgon2(iterations, memory, parallelism int) {
-	if !v.argon() || iterations < 1 || memory < 1 || memory > maxKdfMegabyte || parallelism < 1 || parallelism > 255 {
+	if !v.argon() || iterations < 1 || memory < 0 || memory > maxKdfMegabyte || parallelism < 1 || parallelism > 255 {
 		return
 	}
 	i, m, p := v.Argon2()
-	if i == iterations && m == memory && p == parallelism {
+	if i == iterations && m == memory && p == parallelism || memory < 1 && m != memory {
 		return
 	}
 	k := v.db.Header.FileHeaders.KdfParameters
-	k.Iterations, k.Memory, k.Parallelism = uint64(iterations), uint64(memory)*megabyte, uint32(parallelism)
+	k.Iterations, k.Parallelism = uint64(iterations), uint32(parallelism)
+	// The memory keeps its exact size unless the field changed.
+	if m != memory {
+		k.Memory = uint64(memory) * megabyte
+	}
 	v.setModified()
 }
 

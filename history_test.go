@@ -102,6 +102,12 @@ func TestEncryptionSettingsRoundTrip(t *testing.T) {
 	if b = reopen(); b.Kdf() != kdfArgon2id {
 		t.Fatalf("kdf %s, want Argon2id", b.Kdf())
 	}
+	v.SetArgon2(2, maxKdfMegabyte+1, 1) // over the limit, ignored
+	v.SetKdf(kdfAESName)
+	v.SetKdf(kdfArgon2)
+	if b = reopen(); b.db.Header.FileHeaders.KdfParameters.Version != argon2Version {
+		t.Fatalf("Argon2 version %d after leaving AES", b.db.Header.FileHeaders.KdfParameters.Version)
+	}
 	v.SetCipher(cipherAES)
 	v.SetKdf(kdfAESName)
 	v.SetRounds(5000)

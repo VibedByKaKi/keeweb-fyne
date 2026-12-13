@@ -71,7 +71,7 @@ func (a *App) dropAt() {
 		case st.entry != nil && t.group != nil && st.entry.Vault != t.group.Vault:
 			moved := MoveEntryToFile(st.entry, t.group)
 			if a.selected == st.entry {
-				a.selected, a.showDetails = moved, moved != nil
+				a.selected = moved
 			}
 		case st.entry != nil && t.group != nil:
 			st.entry.Vault.MoveEntry(st.entry, t.group)
@@ -83,6 +83,7 @@ func (a *App) dropAt() {
 			st.group.Vault.MoveGroup(st.group, t.group)
 		}
 		a.refreshAll()
+		a.reselect()
 		return
 	}
 }

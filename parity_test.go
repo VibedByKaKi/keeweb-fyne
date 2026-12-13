@@ -412,9 +412,19 @@ func TestMovingAnEntryToAnotherFile(t *testing.T) {
 	e := from.AddEntry(from.Root, "")
 	e.Title, e.Password, e.Tags = "Mail", "secret", []string{"work"}
 	e.Attach = []Attachment{{Name: "a.txt", Data: []byte("x")}}
+	e.NewEntry = false
+	e.captureState()
+	e.pushHistory()
+	e.Title = "Mail 2"
+	if e.History == 0 {
+		t.Fatal("the test entry has no history")
+	}
 	c := MoveEntryToFile(e, to.Root)
-	if c == nil || c.Vault != to || c.Title != "Mail" || c.Password != "secret" || len(c.Attach) != 1 || c.Tags[0] != "work" {
+	if c == nil || c.Vault != to || c.Title != "Mail 2" || c.Password != "secret" || len(c.Attach) != 1 || c.Tags[0] != "work" {
 		t.Fatalf("copy is wrong: %+v", c)
+	}
+	if c.History != e.History {
+		t.Fatalf("history has %d states, want %d", c.History, e.History)
 	}
 	if len(from.Root.Entries) != 0 || len(to.Root.Entries) != 1 || !to.Modified || !from.Modified {
 		t.Fatal("the entry is not in the target file only")
