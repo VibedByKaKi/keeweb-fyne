@@ -130,7 +130,7 @@ func (s *settingsView) refresh() {
 	s.scroll = container.NewVScroll(container.New(layout.NewCustomPaddedLayout(0, 18, 18, 18), pageBox))
 	page := fyne.CanvasObject(s.scroll)
 
-	backRow := newTapRow(container.NewHBox(widget.NewIcon(theme.NavigateBackIcon()), widget.NewLabel("back")), func() { a.toggleSettings() })
+	backRow := newTapRow(container.NewHBox(widget.NewIcon(theme.NavigateBackIcon()), widget.NewLabel("return to app")), func() { a.toggleSettings() })
 	backRow.MinHeight = 36
 	left := container.NewVBox(s.menuBox)
 	if a.isMobile() {
@@ -223,7 +223,13 @@ func (s *settingsView) general() fyne.CanvasObject {
 	}
 
 	cur := prefs.StringWithFallback("theme", "System")
-	cards := container.NewGridWrap(fyne.NewSize(130, 96))
+	// A phone shows two cards in a row, as wide as the screen allows.
+	var cards *fyne.Container
+	if a.isMobile() {
+		cards = container.NewGridWithColumns(2)
+	} else {
+		cards = container.NewGridWrap(fyne.NewSize(130, 96))
+	}
 	// KeeWeb lists the themes in this order.
 	order := []string{"Dark", "Light", "Solarized dark", "Solarized light", "Dark blue", "Light blue", "Dark brown", "Light brown", "Terminal", "Terminal light", "Dark contrast", "High contrast"}
 	for _, n := range order {
