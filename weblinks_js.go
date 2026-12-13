@@ -29,6 +29,10 @@ func collectLinks(o fyne.CanvasObject, out *[]linkBox) {
 		if v.URL != nil {
 			*out = append(*out, linkBox{v.URL.String(), pos.X, pos.Y, v.Size().Width, v.Size().Height})
 		}
+	case *kwLink:
+		if v.URL != "" {
+			*out = append(*out, linkBox{v.URL, pos.X, pos.Y, v.Size().Width, v.Size().Height})
+		}
 	case *tapRow:
 		if v.Link != nil {
 			if u, w := v.Link(); u != "" {

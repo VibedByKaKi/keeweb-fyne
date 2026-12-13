@@ -514,6 +514,11 @@ type paneLayout struct{ a *App }
 func (l *paneLayout) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(240, 200) }
 
 func (l *paneLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	// KeeWeb draws lines between the entries on a phone only.
+	if hide := size.Width > mobileWidth; l.a.list != nil && l.a.list.list.HideSeparators != hide {
+		l.a.list.list.HideSeparators = hide
+		l.a.list.list.Refresh()
+	}
 	menu, sep1, list, sep2, det, grp := objs[0], objs[1], objs[2], objs[3], objs[4], objs[5]
 	place := func(o fyne.CanvasObject, x, w float32) {
 		o.Move(fyne.NewPos(x, 0))

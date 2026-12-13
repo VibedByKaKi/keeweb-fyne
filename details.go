@@ -617,10 +617,7 @@ func (d *detailsView) historyRow(e *Entry) fyne.CanvasObject {
 	}
 	var v fyne.CanvasObject
 	if e.History > 0 {
-		l := newCLabel(text, theme.ColorNameHyperlink)
-		row := newTapRow(l, func() { d.showHistory(e) })
-		row.Pad = fyne.NewSize(2, 0)
-		v = row
+		v = container.New(layout.NewCustomPaddedLayout(0, 0, 2, 0), newKWLink(text, theme.ColorNamePlaceHolder, func() { d.showHistory(e) }))
 	} else {
 		v = container.New(layout.NewCustomPaddedLayout(0, 0, 2, 0), newCLabel(text, theme.ColorNameForeground))
 	}

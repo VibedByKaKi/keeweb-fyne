@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"image/color"
-	"net/url"
 	"runtime"
 	"strings"
 
@@ -314,17 +313,15 @@ func (s *settingsView) general() fyne.CanvasObject {
 
 	webdav := check("WebDAV", "webdavEnabled", a.webdavEnabled(), func() { a.openScreen.placeStorage() })
 	advanced := container.NewVBox()
-	advancedLink := newTapRow(newCLabel("Show advanced settings", theme.ColorNameHyperlink), nil)
-	advancedLink.Pad = fyne.NewSize(0, 2)
-	advancedLink.NoHover = true
-	advancedLink.OnTap = func() {
+	var advancedLink *kwLink
+	advancedLink = newKWLink("Show advanced settings", theme.ColorNameForeground, func() {
 		advancedLink.Hide()
 		advanced.Add(widget.NewButton("Show app logs", func() { a.showLogs() }))
 		if isWeb() {
 			advanced.Add(widget.NewButton("Reload the app", func() { reloadPage() }))
 		}
 		advanced.Refresh()
-	}
+	})
 
 	box := container.NewVBox(
 		section("Appearance", "appearance"),
@@ -364,8 +361,8 @@ func wrapCheck(text string, checked bool, changed func(bool)) (fyne.CanvasObject
 	return container.NewBorder(nil, nil, c, nil, row), c
 }
 
-// shortcutKey is a key combination in a bordered box, like the .shortcut of KeeWeb.
-func shortcutKey(text string) fyne.CanvasObject {
+// keyCap is a key combination in a bordered box, like the .shortcut of KeeWeb.
+func keyCap(text string) fyne.CanvasObject {
 	border := canvas.NewRectangle(color.Transparent)
 	border.StrokeColor = theme.Color(theme.ColorNamePlaceHolder)
 	border.StrokeWidth = 1
@@ -417,7 +414,7 @@ func (s *settingsView) shortcuts() fyne.CanvasObject {
 				or.Natural = true
 				row.Add(or)
 			}
-			row.Add(shortcutKey(k))
+			row.Add(keyCap(k))
 		}
 		desc := wrapLabel(r.text)
 		box.Add(container.NewBorder(nil, nil, row, nil, desc))
@@ -425,10 +422,7 @@ func (s *settingsView) shortcuts() fyne.CanvasObject {
 	return box
 }
 
-func link(text, raw string) fyne.CanvasObject {
-	u, _ := url.Parse(raw)
-	return widget.NewHyperlink(text, u)
-}
+func link(text, raw string) fyne.CanvasObject { return newURLLink(text, raw) }
 
 // settingsHeading is a h2 of a settings page.
 func settingsHeading(text string) fyne.CanvasObject {
@@ -617,7 +611,7 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 		}
 	})
 	keySel.Selected = keyNames[len(keyNames)-1]
-	pickKey := newTapRow(newCLabel("Select a key file", theme.ColorNameHyperlink), func() {
+	pickKey := newKWLink("Select a key file", theme.ColorNameForeground, func() {
 		dialog.NewFileOpen(func(r fyne.URIReadCloser, err error) {
 			if err != nil || r == nil {
 				return
@@ -633,8 +627,6 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 			s.refresh()
 		}, a.win).Show()
 	})
-	pickKey.NoHover = true
-	pickKey.Pad = fyne.NewSize(0, 2)
 
 	nameEntry := newBlurEntry()
 	nameEntry.SetText(v.Name)

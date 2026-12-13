@@ -42,10 +42,11 @@ type tapRow struct {
 	SelName   fyne.ThemeColorName
 	// Link, when set, gives the address and the width of a link that this row shows. The web build overlays it.
 	Link func() (string, float32)
+	line underline
 }
 
 func newTapRow(content fyne.CanvasObject, onTap func()) *tapRow {
-	r := &tapRow{content: content, OnTap: onTap, bg: canvas.NewRectangle(color.Transparent), Pad: fyne.NewSize(9, 4)}
+	r := &tapRow{content: content, OnTap: onTap, bg: canvas.NewRectangle(color.Transparent), Pad: fyne.NewSize(9, 4), line: newUnderline()}
 	r.bg.CornerRadius = theme.InputRadiusSize()
 	r.ExtendBaseWidget(r)
 	return r
@@ -113,6 +114,15 @@ func (t *tapRowRenderer) Layout(s fyne.Size) {
 	}
 	t.r.content.Move(fyne.NewPos(t.r.Pad.Width, (s.Height-h)/2))
 	t.r.content.Resize(fyne.NewSize(s.Width-2*t.r.Pad.Width, h))
+	// A link has the dotted underline of the a of KeeWeb.
+	var lineW float32
+	if t.r.Link != nil {
+		if u, w := t.r.Link(); u != "" {
+			lineW = w - 2*t.r.Pad.Width - 6
+		}
+	}
+	th := fyne.MeasureText("Hg", theme.TextSize(), fyne.TextStyle{}).Height
+	t.r.line.layout(t.r.Pad.Width, (s.Height-h)/2+th+1, lineW, theme.Color(theme.ColorNameForeground), t.r.hovered)
 }
 
 func (t *tapRowRenderer) MinSize() fyne.Size {
@@ -139,10 +149,12 @@ func (t *tapRowRenderer) Refresh() {
 	}
 	t.r.bg.Refresh()
 	t.r.content.Refresh()
+	t.Layout(t.r.Size())
+	t.r.line.refresh()
 }
 
 func (t *tapRowRenderer) Objects() []fyne.CanvasObject {
-	return []fyne.CanvasObject{t.r.bg, t.r.content}
+	return append([]fyne.CanvasObject{t.r.bg, t.r.content}, t.r.line.objects()...)
 }
 func (t *tapRowRenderer) Destroy() {}
 

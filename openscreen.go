@@ -346,6 +346,9 @@ func (s *openScreen) openSelected() {
 			name := strings.TrimSuffix(f.name, filepath.Ext(f.name))
 			v, err = OpenVault(name, f.path, data, password, key)
 		}
+		if err == nil {
+			v.KeyName = keyName
+		}
 		if err == nil && f.web != nil {
 			v.Remote, v.Rev = f.web, f.rev
 		}
