@@ -277,6 +277,18 @@ func (s *settingsView) general() fyne.CanvasObject {
 		function = append(function, bold("Clear clipboard after copy:"),
 			choice(clipLabels, indexOf(clipValues, prefs.Int("clipboardSeconds")), func(i int) { prefs.SetInt("clipboardSeconds", clipValues[i]) }))
 	}
+	keyModes := []string{"", "data"}
+	keyLabels := []string{"Don't remember", "Store in the internal app storage"}
+	if canWritePath() {
+		keyModes, keyLabels = []string{"", "path"}, []string{"Don't remember", "Remember only path to key files"}
+	}
+	keyCur := 0
+	for i, m := range keyModes {
+		if m == prefs.String("rememberKeyFiles") {
+			keyCur = i
+		}
+	}
+	function = append(function, bold("Remember key files:"), choice(keyLabels, keyCur, func(i int) { prefs.SetString("rememberKeyFiles", keyModes[i]) }))
 	function = append(function, check("Markdown in notes", "useMarkdown", prefs.BoolWithFallback("useMarkdown", true), func() { a.det.show(a.selected) }))
 	function = append(function, check("Automatically use group icon for new entries", "useGroupIconForEntries", prefs.Bool("useGroupIconForEntries"), nil))
 

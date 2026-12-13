@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"image/color"
 	"os"
 	"path/filepath"
@@ -32,6 +33,7 @@ type openScreen struct {
 	file    *pendingFile
 	keyName string
 	keyData []byte
+	keyPath string
 
 	icons   *fyne.Container
 	lower   *fyne.Container
@@ -215,7 +217,7 @@ func (a *App) openFromAnywhere() {
 
 func (s *openScreen) reset() {
 	s.file = nil
-	s.keyData, s.keyName = nil, ""
+	s.keyData, s.keyName, s.keyPath = nil, "", ""
 	s.keyText.SetText("key file")
 	s.pass.SetText("")
 	s.pass.Hide()
@@ -236,6 +238,7 @@ func (s *openScreen) refreshLast() {
 				s.a.openWebDAV(WebDAV{URL: f.URL, User: f.User})
 				return
 			}
+			defer s.applyRememberedKey(f.Name)
 			if f.Cached {
 				data, ok := s.a.cachedData(f.Name)
 				if !ok {
@@ -318,7 +321,7 @@ func (s *openScreen) pickFile() {
 func (s *openScreen) pickKeyFile() {
 	// A click on the name of a key file that was chosen drops it, like in KeeWeb.
 	if len(s.keyData) > 0 {
-		s.keyData, s.keyName = nil, ""
+		s.keyData, s.keyName, s.keyPath = nil, "", ""
 		s.keyText.SetText("key file")
 		s.keyRow.Refresh()
 		return
@@ -333,7 +336,7 @@ func (s *openScreen) pickKeyFile() {
 			s.a.showError("Error reading key file", err)
 			return
 		}
-		s.keyName, s.keyData = name, data
+		s.keyName, s.keyData, s.keyPath = name, data, r.URI().Path()
 		s.keyText.SetText(name)
 		s.keyRow.Refresh()
 	}, s.a.win)
@@ -378,7 +381,7 @@ func (s *openScreen) openSelected() {
 	}
 	f := s.file
 	password := s.pass.Text
-	key, keyName := s.keyData, s.keyName
+	key, keyName, keyPath := s.keyData, s.keyName, s.keyPath
 	s.busy = true
 	s.pass.Disable()
 	s.setEnter(iconSpinner)
@@ -416,6 +419,7 @@ func (s *openScreen) openSelected() {
 			if f.web == nil && s.a.offlineOn() {
 				s.a.cacheData(v.Name, data)
 			}
+			s.a.rememberKey(v.Name, keyName, key, keyPath)
 			s.reset()
 			s.a.addVault(v)
 		})
@@ -484,4 +488,41 @@ func (b bigText) Size(n fyne.ThemeSizeName) float32 {
 		return 20
 	}
 	return b.cur().Size(n)
+}
+
+// rememberKey keeps the key file of a file as the Remember key files setting says: its bytes in the app storage, or
+// only its path. It keeps nothing for a file without a key file.
+func (a *App) rememberKey(file, keyName string, key []byte, keyPath string) {
+	p := a.fa.Preferences()
+	p.RemoveValue("key:" + file)
+	p.RemoveValue("keypath:" + file)
+	switch p.String("rememberKeyFiles") {
+	case "data":
+		if len(key) > 0 {
+			p.SetString("key:"+file, base64.StdEncoding.EncodeToString(key))
+			p.SetString("keyname:"+file, keyName)
+		}
+	case "path":
+		if keyPath != "" {
+			p.SetString("keypath:"+file, keyPath)
+		}
+	}
+}
+
+// applyRememberedKey fills in the key file that was remembered for a file chosen from the list.
+func (s *openScreen) applyRememberedKey(file string) {
+	p := s.a.fa.Preferences()
+	if enc := p.String("key:" + file); enc != "" {
+		if data, err := base64.StdEncoding.DecodeString(enc); err == nil {
+			s.keyData, s.keyName, s.keyPath = data, p.String("keyname:"+file), ""
+		}
+	} else if path := p.String("keypath:" + file); path != "" {
+		if data, err := os.ReadFile(path); err == nil {
+			s.keyData, s.keyName, s.keyPath = data, filepath.Base(path), path
+		}
+	} else {
+		return
+	}
+	s.keyText.SetText(s.keyName)
+	s.keyRow.Refresh()
 }

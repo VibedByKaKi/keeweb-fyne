@@ -188,3 +188,21 @@ func TestRenameTag(t *testing.T) {
 		t.Errorf("the filter is %+v", a.filter)
 	}
 }
+
+func TestRememberedKeyFile(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	p := a.fa.Preferences()
+	p.SetString("rememberKeyFiles", "data")
+	a.rememberKey("Work", "work.key", []byte("secret key"), "/tmp/work.key")
+	a.openScreen.applyRememberedKey("Work")
+	if string(a.openScreen.keyData) != "secret key" || a.openScreen.keyName != "work.key" {
+		t.Errorf("key is %q named %q", a.openScreen.keyData, a.openScreen.keyName)
+	}
+	p.SetString("rememberKeyFiles", "")
+	a.rememberKey("Work", "work.key", []byte("secret key"), "/tmp/work.key")
+	a.openScreen.reset()
+	a.openScreen.applyRememberedKey("Work")
+	if len(a.openScreen.keyData) != 0 {
+		t.Error("a key file is remembered with the setting off")
+	}
+}
