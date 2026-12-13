@@ -59,6 +59,14 @@ func (a *App) installShortcuts() {
 		}
 	})
 	add(fyne.KeyL, alt, a.lock)
+	add(fyne.KeyD, cmd, func() {
+		if ready() {
+			a.setFilter(Filter{Kind: filterTrash})
+		}
+	})
+	// KeeWeb moves up and down the menu with Ctrl+Alt+Arrow.
+	add(fyne.KeyDown, cmd|fyne.KeyModifierAlt, func() { a.menu.step(1) })
+	add(fyne.KeyUp, cmd|fyne.KeyModifierAlt, func() { a.menu.step(-1) })
 	add(fyne.KeyN, alt, func() { a.list.newEntry() })
 	add(fyne.KeyA, alt, func() {
 		if ready() {

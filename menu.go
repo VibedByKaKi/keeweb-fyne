@@ -212,3 +212,48 @@ func (m *menuView) colorsRow() *tapRow {
 	}
 	return row
 }
+
+// step selects the next or the previous item of the menu: All Items, Colors, the tags, the groups and Trash.
+func (m *menuView) step(delta int) {
+	a := m.a
+	if !a.hasVaults() || a.panel != "" || !a.main.Visible() {
+		return
+	}
+	items := []Filter{{Kind: filterAll}, {Kind: filterColor, Color: "*"}}
+	seen := map[string]bool{}
+	for _, v := range a.vaults {
+		for _, t := range v.Tags() {
+			if !seen[t] {
+				seen[t] = true
+				items = append(items, Filter{Kind: filterTag, Tag: t})
+			}
+		}
+	}
+	var walk func(g *Group)
+	walk = func(g *Group) {
+		if g.Trash {
+			return
+		}
+		items = append(items, Filter{Kind: filterGroup, Group: g, Vault: g.Vault})
+		if g.Expanded {
+			for _, c := range g.Groups {
+				walk(c)
+			}
+		}
+	}
+	for _, v := range a.vaults {
+		walk(v.Root)
+	}
+	items = append(items, Filter{Kind: filterTrash})
+	cur := 0
+	for i, f := range items {
+		if f == a.filter {
+			cur = i
+		}
+	}
+	next := cur + delta
+	if next < 0 || next >= len(items) {
+		return
+	}
+	a.setFilter(items[next])
+}
