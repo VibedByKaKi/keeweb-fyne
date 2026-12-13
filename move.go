@@ -106,6 +106,8 @@ func MoveEntryToFile(e *Entry, g *Group) *Entry {
 		for j := range c.raw.Histories[i].Entries {
 			c.raw.Histories[i].Entries[j].Binaries = nil
 			c.raw.Histories[i].Entries[j].UUID = c.uuid
+			c.raw.Histories[i].Entries[j].PreviousParentGroup = nil
+			c.raw.Histories[i].Entries[j].CustomIconUUID = gokeepasslib.UUID{}
 		}
 	}
 	c.History = e.History
