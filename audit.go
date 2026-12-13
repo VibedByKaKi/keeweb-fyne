@@ -181,11 +181,11 @@ func exposedOnline(password string, done func()) string {
 // issueBanner is the warning above the fields of an entry, with the button that hides it.
 func (d *detailsView) issueBanner(e *Entry, issue string) fyne.CanvasObject {
 	a := d.a
-	r, g, b, _ := theme.Color(theme.ColorNameError).RGBA()
-	bg := canvas.NewRectangle(color.NRGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 48})
+	// Like in KeeWeb the banner is filled with the error color and its text and icons are light.
+	bg := canvas.NewRectangle(theme.Color(theme.ColorNameError))
 	bg.CornerRadius = 3
-	icon := widget.NewIcon(theme.WarningIcon())
-	text := wrapLabel(issueText[issue])
+	icon := container.NewThemeOverride(widget.NewIcon(theme.WarningIcon()), onErrorTheme{})
+	text := container.NewThemeOverride(wrapLabel(issueText[issue]), onErrorTheme{})
 	hide := newIconButton(theme.CancelIcon(), func() {
 		var dlg dialog.Dialog
 		forEntry := widget.NewButton("Don't show for this entry", func() {
@@ -204,7 +204,7 @@ func (d *detailsView) issueBanner(e *Entry, issue string) fyne.CanvasObject {
 		dlg.Show()
 	})
 	hide.Pad = 4
-	return container.NewStack(bg, container.NewBorder(nil, nil, container.NewPadded(icon), hide, text))
+	return container.NewStack(bg, container.NewThemeOverride(container.NewBorder(nil, nil, container.NewPadded(icon), hide, text), onErrorTheme{}))
 }
 
 // refresh draws the entry again, for a setting that changes what it shows.
@@ -224,3 +224,18 @@ func (d *detailsView) issueFor(e *Entry) string {
 		})
 	})
 }
+
+// onErrorTheme gives the text on the error color the light color of KeeWeb.
+type onErrorTheme struct{}
+
+func (onErrorTheme) cur() fyne.Theme { return fyne.CurrentApp().Settings().Theme() }
+
+func (t onErrorTheme) Color(name fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
+	if name == theme.ColorNameForeground {
+		return color.White
+	}
+	return t.cur().Color(name, v)
+}
+func (t onErrorTheme) Font(s fyne.TextStyle) fyne.Resource     { return t.cur().Font(s) }
+func (t onErrorTheme) Icon(i fyne.ThemeIconName) fyne.Resource { return t.cur().Icon(i) }
+func (t onErrorTheme) Size(s fyne.ThemeSizeName) float32       { return t.cur().Size(s) }
