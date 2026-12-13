@@ -277,6 +277,7 @@ func (s *settingsView) general() fyne.CanvasObject {
 		function = append(function, bold("Clear clipboard after copy:"),
 			choice(clipLabels, indexOf(clipValues, prefs.Int("clipboardSeconds")), func(i int) { prefs.SetInt("clipboardSeconds", clipValues[i]) }))
 	}
+	function = append(function, check("Markdown in notes", "useMarkdown", prefs.BoolWithFallback("useMarkdown", true), func() { a.det.show(a.selected) }))
 	function = append(function, check("Automatically use group icon for new entries", "useGroupIconForEntries", prefs.Bool("useGroupIconForEntries"), nil))
 
 	audit := a.auditOptions()

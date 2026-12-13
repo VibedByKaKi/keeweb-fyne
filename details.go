@@ -35,6 +35,8 @@ type detailsView struct {
 	// reveal lists the empty fields that Hide empty fields shows for now, and pendingEdit is the field to edit next.
 	reveal      map[string]bool
 	pendingEdit string
+	// markdownNext makes the next value box render its text as Markdown.
+	markdownNext bool
 }
 
 func newDetailsView(a *App) *detailsView {
@@ -418,6 +420,15 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 	lb := widget.NewLabel(shown())
 	lb.Wrapping = fyne.TextWrapWord
 	displayObj, setDisplay = lb, lb.SetText
+	// Notes show as Markdown when the setting is on, like in KeeWeb.
+	if d.markdownNext {
+		d.markdownNext = false
+		if d.a.fa.Preferences().BoolWithFallback("useMarkdown", true) {
+			rt := widget.NewRichTextFromMarkdown(shown())
+			rt.Wrapping = fyne.TextWrapWord
+			displayObj, setDisplay = rt, rt.ParseMarkdown
+		}
+	}
 	row := newTapRow(displayObj, nil)
 	row.Pad = fyne.NewSize(2, 0)
 	var editor *blurEntry
@@ -496,6 +507,7 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 		}
 		return v
 	}
+	d.markdownNext = key == "Notes"
 	box, start, valueRow := d.valueBox(e, value, multiline, password, shown, set, func() {
 		if key == "Tags" {
 			d.a.menu.refresh()
