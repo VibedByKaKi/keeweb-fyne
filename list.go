@@ -51,9 +51,10 @@ func (l rowHeight) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	// The height does not follow the font, so a larger font on a phone does not make the list longer than in KeeWeb.
 	// A larger font in Settings, which adds 2 px a step to the 12 px of KeeWeb, makes the rows taller by the same share.
 	scale := 1 + float32(fontStep)/6
-	ms.Height = 48 * scale
+	// The list puts its padding between the rows, which counts in the 48 px of the row pitch of KeeWeb.
+	ms.Height = 48*scale - theme.Padding()
 	if l.a != nil && l.a.isMobile() {
-		ms.Height = 57 * scale
+		ms.Height = 57*scale - theme.Padding()
 	}
 	return ms
 }

@@ -1,6 +1,9 @@
 package main
 
-import "fyne.io/fyne/v2"
+import (
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/theme"
+)
 
 // rect is a position and size in device independent pixels.
 type rect struct{ X, Y, W, H float32 }
@@ -25,7 +28,8 @@ func layoutReport(a *App) map[string]any {
 		out["details"] = rectOf(a, a.det.root)
 	}
 	out["footer"] = rectOf(a, a.foot.root)
-	out["listItemHeight"] = a.list.list.CreateItem().MinSize().Height
+	// The pitch of the rows: their height and the padding that the list puts between them.
+	out["listItemHeight"] = a.list.list.CreateItem().MinSize().Height + theme.Padding()
 	out["menuItemHeight"] = a.menu.item(iconTag, "Tag", false, 0, nil).MinSize().Height
 	if a.selected != nil {
 		out["selected"] = a.selected.Title
