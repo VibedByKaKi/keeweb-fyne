@@ -397,9 +397,22 @@ func (d *detailsView) iconGrid(e *Entry) fyne.CanvasObject {
 
 // label is the clickable field name, which copies the value like in KeeWeb.
 func (d *detailsView) label(text string, copyValue func() string) fyne.CanvasObject {
-	l := newCLabel(text, theme.ColorNamePlaceHolder)
-	l.TrailAlign = true
-	r := newTapRow(l, func() {
+	var content fyne.CanvasObject
+	// On a phone a long name goes on a second line, as in KeeWeb, instead of being cut.
+	if lines := wrapWords(text, fieldLabelW-10, theme.TextSize()); d.a.isMobile() && len(lines) > 1 {
+		box := container.New(layout.NewCustomPaddedVBoxLayout(0))
+		for _, ln := range lines {
+			l := newCLabel(ln, theme.ColorNamePlaceHolder)
+			l.TrailAlign = true
+			box.Add(l)
+		}
+		content = box
+	} else {
+		l := newCLabel(text, theme.ColorNamePlaceHolder)
+		l.TrailAlign = true
+		content = l
+	}
+	r := newTapRow(content, func() {
 		if copyValue == nil {
 			return
 		}
@@ -408,6 +421,28 @@ func (d *detailsView) label(text string, copyValue func() string) fyne.CanvasObj
 	r.NoHover = true
 	r.Pad = fyne.NewSize(4, 0)
 	return r
+}
+
+// wrapWords breaks a text into lines of at most width, at the spaces.
+func wrapWords(text string, width, size float32) []string {
+	var lines []string
+	cur := ""
+	for _, w := range strings.Fields(text) {
+		try := w
+		if cur != "" {
+			try = cur + " " + w
+		}
+		if cur != "" && fyne.MeasureText(try, size, fyne.TextStyle{}).Width > width {
+			lines = append(lines, cur)
+			cur = w
+			continue
+		}
+		cur = try
+	}
+	if cur != "" {
+		lines = append(lines, cur)
+	}
+	return lines
 }
 
 func (d *detailsView) readOnly(label, value string) fyne.CanvasObject {
