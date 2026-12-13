@@ -57,6 +57,7 @@ type App struct {
 	toastLabel *widget.Label
 	toastGen   int
 	bg         *canvas.Rectangle
+	shell      *fyne.Container
 
 	shortcuts map[shortcutKey]func()
 
@@ -96,8 +97,7 @@ func (a *App) build() fyne.CanvasObject {
 	go func() {
 		var last time.Time
 		for range time.Tick(5 * time.Second) {
-			every := map[string]time.Duration{"Every 30 seconds": 30 * time.Second, "Every minute": time.Minute, "Every 5 minutes": 5 * time.Minute}
-			if d, ok := every[a.fa.Preferences().StringWithFallback("syncInterval", "Every 30 seconds")]; ok && time.Since(last) >= d {
+			if m := a.fa.Preferences().Int("autoSaveInterval"); m > 0 && time.Since(last) >= time.Duration(m)*time.Minute {
 				last = time.Now()
 				fyne.Do(a.autoSync)
 			}
@@ -107,7 +107,8 @@ func (a *App) build() fyne.CanvasObject {
 	a.toastLabel.Wrapping = fyne.TextWrapWord
 	a.toastCard = container.NewStack(canvas.NewRectangle(theme.Color(theme.ColorNameMenuBackground)), a.toastLabel)
 	a.toastCard.Hide()
-	return container.NewStack(a.bg, container.New(footerLayout{a: a}, a.body, a.foot.root), container.New(toastLayout{a: a}, a.toastCard))
+	a.shell = container.New(footerLayout{a: a}, a.body, a.foot.root)
+	return container.NewStack(a.bg, a.shell, container.New(toastLayout{a: a}, a.toastCard))
 }
 
 // refreshAll redraws every view from the current state.
@@ -140,6 +141,9 @@ func (a *App) updateScreens() {
 	}
 	a.main.Refresh()
 	a.body.Refresh()
+	if a.shell != nil {
+		a.shell.Refresh()
+	}
 }
 
 // toast shows a short message above the footer. It is part of the window, not an overlay, because removing an
@@ -182,11 +186,12 @@ func (a *App) copyText(text, what string) {
 	if what == "Password" && a.fa.Preferences().Bool("lockOnCopy") {
 		time.AfterFunc(300*time.Millisecond, func() { fyne.Do(a.lock) })
 	}
-	// KeeWeb clears the clipboard after a minute.
-	if !a.fa.Preferences().BoolWithFallback("clearClipboard", true) {
+	// The desktop app clears the clipboard after the time chosen in Settings.
+	secs := a.fa.Preferences().Int("clipboardSeconds")
+	if secs <= 0 || isWeb() || fyne.CurrentDevice().IsMobile() {
 		return
 	}
-	time.AfterFunc(time.Minute, func() {
+	time.AfterFunc(time.Duration(secs)*time.Second, func() {
 		fyne.Do(func() {
 			if a.fa.Clipboard().Content() == text {
 				a.fa.Clipboard().SetContent("")
@@ -195,8 +200,26 @@ func (a *App) copyText(text, what string) {
 	})
 }
 
+func (a *App) webdavEnabled() bool { return a.fa.Preferences().BoolWithFallback("webdavEnabled", true) }
+
+// showLogs shows what the app logged, for Settings, Advanced.
+func (a *App) showLogs() {
+	text := widget.NewLabel(appLog.String())
+	text.Wrapping = fyne.TextWrapWord
+	text.Selectable = true
+	text.TextStyle = fyne.TextStyle{Monospace: true}
+	scroll := container.NewVScroll(text)
+	scroll.SetMinSize(fyne.NewSize(280, fyne.Min(320, a.win.Canvas().Size().Height-200)))
+	copyBtn := widget.NewButton("Copy", func() { a.fa.Clipboard().SetContent(appLog.String()) })
+	d := dialog.NewCustom("App logs", "Close", container.NewBorder(nil, copyBtn, nil, nil, scroll), a.win)
+	size := a.win.Canvas().Size()
+	d.Resize(fyne.NewSize(fyne.Min(560, size.Width-24), d.MinSize().Height))
+	d.Show()
+}
+
 // showError shows an error until the user closes it. The text can be selected and copied.
 func (a *App) showError(title string, err error) {
+	logf("%s: %v", title, err)
 	msg := widget.NewLabel(err.Error())
 	msg.Wrapping = fyne.TextWrapWord
 	msg.Selectable = true
@@ -243,6 +266,8 @@ func (a *App) saveLast() {
 // addVault shows a freshly opened or created vault.
 func (a *App) addVault(v *Vault) {
 	a.vaults = append(a.vaults, v)
+	v.OnModified = func() { a.changed(v) }
+	logf("Opened %s", v.Name)
 	a.panel = ""
 	a.query = ""
 	a.selected = nil
@@ -264,6 +289,7 @@ func (a *App) closeVault(v *Vault) {
 		}
 	}
 	a.vaults = rest
+	logf("Closed %s", v.Name)
 	if a.selected != nil && a.selected.Vault == v {
 		a.selected = nil
 	}
@@ -335,6 +361,7 @@ func (a *App) save(v *Vault, saveAs bool) {
 		}
 		v.Modified = false
 		a.foot.refresh()
+		logf("Saved %s", v.Name)
 		a.toast("Saved " + v.Name)
 		return
 	}

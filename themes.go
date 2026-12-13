@@ -138,13 +138,16 @@ type appTheme struct {
 func (t *appTheme) Font(s fyne.TextStyle) fyne.Resource     { return t.base.Font(s) }
 func (t *appTheme) Icon(n fyne.ThemeIconName) fyne.Resource { return t.base.Icon(n) }
 
+// fontStep is the Font size of Settings: 0 is Normal, 1 is Large and 2 is Largest, which add 2 px each like KeeWeb.
+var fontStep int
+
 // Size gives the interface the 12 to 14 px text of KeeWeb, instead of the 14 px of the Fyne default.
 func (t *appTheme) Size(n fyne.ThemeSizeName) float32 {
 	if n == theme.SizeNameText {
 		if fyne.CurrentDevice().IsMobile() {
-			return 14
+			return 14 + float32(fontStep)*2
 		}
-		return 13
+		return 13 + float32(fontStep)*2
 	}
 	return t.base.Size(n)
 }
@@ -229,4 +232,7 @@ func themeFor(name string) fyne.Theme {
 	return t
 }
 
-func applyTheme(fa fyne.App, name string) { fa.Settings().SetTheme(themeFor(name)) }
+func applyTheme(fa fyne.App, name string) {
+	fontStep = fa.Preferences().Int("fontSize")
+	fa.Settings().SetTheme(themeFor(name))
+}

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/dialog"
@@ -99,6 +100,12 @@ func (a *App) syncVault(v *Vault, done func(error)) {
 	v.syncing = true
 	a.foot.refresh()
 	finish := func(err error) {
+		if err != nil {
+			logf("Sync of %s failed: %v", v.Name, err)
+		} else {
+			logf("Synced %s", v.Name)
+			v.SyncedAt = time.Now()
+		}
 		v.syncing = false
 		a.foot.refresh()
 		if done != nil {
@@ -209,11 +216,27 @@ func (a *App) rebind() {
 	a.refreshAll()
 }
 
-// autoSync pulls the changes made on other devices, like a second copy of the app.
+// autoSync uploads the changes of the files on a server and pulls the changes made on other devices.
 func (a *App) autoSync() {
 	for _, v := range a.vaults {
-		if v.Remote != nil && !v.Modified {
+		if v.Remote != nil {
 			a.syncVault(v, nil)
 		}
 	}
+}
+
+// changed is called when a file was edited. With "On every change" in Settings, a file on a server is uploaded soon after.
+func (a *App) changed(v *Vault) {
+	if v.Remote == nil || a.fa.Preferences().Int("autoSaveInterval") != -1 {
+		return
+	}
+	v.syncGen++
+	gen := v.syncGen
+	time.AfterFunc(2*time.Second, func() {
+		fyne.Do(func() {
+			if v.syncGen == gen && v.Modified {
+				a.syncVault(v, nil)
+			}
+		})
+	})
 }

@@ -114,8 +114,13 @@ type Vault struct {
 	Remote   *WebDAV
 	Rev      string
 	syncing  bool
-	db       *gokeepasslib.Database
-	deleted  map[gokeepasslib.UUID]time.Time
+	syncGen  int
+	// SyncedAt is when the file was last synced with a server.
+	SyncedAt time.Time
+	// OnModified is called after every change, to save on every change when the user asked for it.
+	OnModified func()
+	db         *gokeepasslib.Database
+	deleted    map[gokeepasslib.UUID]time.Time
 }
 
 func credentials(password string, key []byte) (*gokeepasslib.DBCredentials, error) {
@@ -169,6 +174,7 @@ func NewVault(name string) *Vault {
 	root := gokeepasslib.NewGroup()
 	root.Name = name
 	db.Content.Meta.DatabaseName = name
+	db.Content.Meta.RecycleBinEnabled = w.NewBoolWrapper(true)
 	db.Content.Root = &gokeepasslib.RootData{Groups: []gokeepasslib.Group{root}}
 	v := &Vault{Name: name, Created: true, Modified: false, Active: true, db: db}
 	v.readModel()
@@ -352,13 +358,18 @@ func (v *Vault) Tags() []string {
 	return out
 }
 
-func (v *Vault) setModified() { v.Modified = true }
+func (v *Vault) setModified() {
+	v.Modified = true
+	if v.OnModified != nil {
+		v.OnModified()
+	}
+}
 
 // AddEntry creates an entry in g.
 func (v *Vault) AddEntry(g *Group, tag string) *Entry {
 	raw := gokeepasslib.NewEntry()
 	now := time.Now()
-	e := &Entry{raw: raw, uuid: raw.UUID, Vault: v, Group: g, Created: now, Updated: now, NewEntry: true}
+	e := &Entry{raw: raw, uuid: raw.UUID, Vault: v, Group: g, Created: now, Updated: now, NewEntry: true, User: v.DefaultUser()}
 	if tag != "" {
 		e.Tags = []string{tag}
 	}
@@ -392,9 +403,48 @@ func (v *Vault) ensureTrash() *Group {
 	return g
 }
 
-// Delete moves an entry to the trash, or removes it for good when it is already there.
+// keyLabel names the key file of the vault in Settings.
+func (v *Vault) keyLabel() string {
+	if v.KeyName != "" {
+		return v.KeyName
+	}
+	return "Key file"
+}
+
+// TrashEnabled tells whether deleted entries go to the recycle bin, which is a setting of the file.
+func (v *Vault) TrashEnabled() bool {
+	return v.db.Content.Meta != nil && v.db.Content.Meta.RecycleBinEnabled.Bool
+}
+
+// SetTrashEnabled turns the recycle bin of the file on or off.
+func (v *Vault) SetTrashEnabled(on bool) {
+	if v.db.Content.Meta == nil {
+		return
+	}
+	v.db.Content.Meta.RecycleBinEnabled = w.NewBoolWrapper(on)
+	v.setModified()
+}
+
+// DefaultUser is the user name that new entries of the file start with.
+func (v *Vault) DefaultUser() string {
+	if v.db.Content.Meta == nil {
+		return ""
+	}
+	return v.db.Content.Meta.DefaultUserName
+}
+
+// SetDefaultUser sets the user name that new entries of the file start with.
+func (v *Vault) SetDefaultUser(name string) {
+	if v.db.Content.Meta == nil || v.db.Content.Meta.DefaultUserName == name {
+		return
+	}
+	v.db.Content.Meta.DefaultUserName = name
+	v.setModified()
+}
+
+// Delete moves an entry to the trash, or removes it for good when it is already there or the file has no recycle bin.
 func (v *Vault) Delete(e *Entry) {
-	if e.Group.Trash {
+	if e.Group.Trash || !v.TrashEnabled() {
 		v.Remove(e)
 		return
 	}

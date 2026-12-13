@@ -337,6 +337,9 @@ func (l *listView) newEntry() {
 		return
 	}
 	e := g.Vault.AddEntry(g, tag)
+	if a.fa.Preferences().Bool("useGroupIconForEntries") && g.IconID != 0 {
+		e.IconID = g.IconID
+	}
 	a.query = ""
 	l.search.SetText("")
 	if f.Kind != filterAll && f.Kind != filterGroup && f.Kind != filterTag {

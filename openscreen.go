@@ -35,6 +35,9 @@ type openScreen struct {
 
 	icons   *fyne.Container
 	lower   *fyne.Container
+	webdav  fyne.CanvasObject
+	demoTop fyne.CanvasObject
+	demoLow fyne.CanvasObject
 	fake    *tapRow
 	pass    *blurEntry
 	enter   *iconButton
@@ -108,18 +111,25 @@ func newOpenScreen(a *App) *openScreen {
 		r.Pad = fyne.NewSize(10, 8)
 		return r
 	}
+	// KeeWeb moves the Demo icon under More once the demo has been opened.
+	s.demoTop = tile(iconMagic, "Demo", s.openDemo)
+	s.demoLow = tile(iconMagic, "Demo", s.openDemo)
 	s.icons = container.New(&rowLayout{Gap: 0, Stretch: -1},
 		tile(iconLock, "Open", s.pickFile),
 		tile(theme.ContentAddIcon(), "New", s.createNew),
-		tile(iconMagic, "Demo", s.openDemo),
+		s.demoTop,
 		tile(theme.MoreHorizontalIcon(), "More", s.toggleMore),
 	)
+	s.webdav = tile(iconServer, "WebDAV", func() { a.openWebDAV(WebDAV{URL: "https://"}) })
 	s.lower = container.New(&rowLayout{Gap: 0, Stretch: -1},
-		tile(iconServer, "WebDAV", func() { a.openWebDAV(WebDAV{URL: "https://"}) }),
+		s.webdav,
+		s.demoLow,
 		tile(iconBolt, "Generate", func() { a.showGenerator(s.lower) }),
 		tile(theme.SettingsIcon(), "Settings", func() { a.toggleSettings() }),
 	)
 	s.lower.Hide()
+	s.placeDemo()
+	s.placeStorage()
 
 	s.fake = newTapRow(muted("Click to open a file"), s.pickFile)
 	s.fake.NoHover = true
@@ -221,6 +231,21 @@ func (s *openScreen) refreshLast() {
 	s.root.Refresh()
 }
 
+// placeDemo shows the Demo icon in the first row, or under More after the demo was opened once.
+func (s *openScreen) placeDemo() {
+	opened := s.a.fa.Preferences().Bool("demoOpened")
+	setVisible(s.demoTop, !opened)
+	setVisible(s.demoLow, opened)
+	s.icons.Refresh()
+	s.lower.Refresh()
+}
+
+// placeStorage shows the WebDAV icon when the storage is on in Settings.
+func (s *openScreen) placeStorage() {
+	setVisible(s.webdav, s.a.webdavEnabled())
+	s.lower.Refresh()
+}
+
 func (s *openScreen) toggleMore() {
 	if s.lower.Visible() {
 		s.lower.Hide()
@@ -305,7 +330,7 @@ func (s *openScreen) openSelected() {
 	}
 	f := s.file
 	password := s.pass.Text
-	key := s.keyData
+	key, keyName := s.keyData, s.keyName
 	s.busy = true
 	s.pass.Disable()
 	s.enter.SetIcon(iconSpinner)
@@ -373,6 +398,8 @@ func (s *openScreen) openDemo() {
 		s.a.showError("Error opening demo", err)
 		return
 	}
+	s.a.fa.Preferences().SetBool("demoOpened", true)
+	s.placeDemo()
 	s.a.addVault(v)
 }
 

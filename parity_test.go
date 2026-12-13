@@ -1,0 +1,80 @@
+package main
+
+import (
+	"testing"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
+)
+
+func newTestApp(t *testing.T, w, h float32) *App {
+	t.Helper()
+	fa := test.NewApp()
+	t.Cleanup(fa.Quit)
+	win := fa.NewWindow("KeeWeb")
+	a := newApp(fa, win)
+	win.SetPadded(false)
+	win.SetContent(a.build())
+	win.Resize(fyne.NewSize(w, h))
+	return a
+}
+
+// KeeWeb hides the footer until a file is open.
+func TestFooterShowsWhenAFileIsOpen(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	if a.foot.root.Visible() {
+		t.Error("the footer shows with no file open")
+	}
+	a.openScreen.openDemo()
+	if !a.foot.root.Visible() {
+		t.Error("the footer is hidden with a file open")
+	}
+}
+
+// KeeWeb selects the first entry when the list changes, on a desktop. A phone shows the list first.
+func TestFirstEntryIsSelected(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	a.openScreen.openDemo()
+	if a.selected == nil || a.selected != a.visibleEntries()[0] {
+		t.Errorf("selected %v, want the first entry", a.selected)
+	}
+	phone := newTestApp(t, 412, 915)
+	phone.openScreen.openDemo()
+	if phone.selected != nil {
+		t.Error("a phone selects an entry on its own")
+	}
+}
+
+// KeeWeb moves the Demo icon under More once the demo was opened.
+func TestDemoIconMovesUnderMore(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	if !a.openScreen.demoTop.Visible() || a.openScreen.demoLow.Visible() {
+		t.Fatal("the Demo icon belongs in the first row before the demo is opened")
+	}
+	a.openScreen.openDemo()
+	if a.openScreen.demoTop.Visible() || !a.openScreen.demoLow.Visible() {
+		t.Error("the Demo icon belongs under More after the demo is opened")
+	}
+}
+
+func TestTrashSettingAndDefaultUser(t *testing.T) {
+	v := NewVault("Test")
+	if !v.TrashEnabled() {
+		t.Fatal("a new file has a recycle bin")
+	}
+	v.SetDefaultUser("smith")
+	e := v.AddEntry(v.Root, "")
+	if e.User != "smith" {
+		t.Errorf("user is %q, want the default user", e.User)
+	}
+	v.SetTrashEnabled(false)
+	v.Delete(e)
+	if v.Trash != nil && len(v.Trash.Entries) > 0 {
+		t.Error("the entry went to the trash of a file that has none")
+	}
+	for _, x := range v.AllEntries() {
+		if x == e {
+			t.Error("the entry is still in the file")
+		}
+	}
+}

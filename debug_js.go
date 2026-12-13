@@ -47,3 +47,6 @@ func init() {
 	offset := js.Global().Get("Date").New().Call("getTimezoneOffset").Int()
 	time.Local = time.FixedZone("browser", -offset*60)
 }
+
+// reloadPage reloads the browser tab, for Settings, Advanced, Reload the app.
+func reloadPage() { js.Global().Get("location").Call("reload") }
