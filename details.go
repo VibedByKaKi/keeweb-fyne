@@ -488,17 +488,44 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		d.a.win.Canvas().Unfocus()
 		return true
 	}
+	// On a phone there is no Escape, so KeeWeb puts a cancel and an apply button over the field while it is edited.
+	cancel := newIconButton(theme.CancelIcon(), func() {
+		editor.SetText(cur)
+		commit()
+		d.a.win.Canvas().Unfocus()
+	})
+	apply := newIconButton(iconCheck, func() {
+		commit()
+		d.a.win.Canvas().Unfocus()
+	})
+	bar := container.NewHBox(layout.NewSpacer(), cancel, apply)
+	bar.Hide()
+	baseCommit := commit
+	commit = func() {
+		baseCommit()
+		bar.Hide()
+	}
+	editor.OnBlur = commit
+	editor.OnSubmitted = func(string) {
+		if !multiline {
+			commit()
+			d.a.win.Canvas().Unfocus()
+		}
+	}
 	start := func() {
 		editor.SetText(cur)
 		row.Hide()
 		editor.Show()
+		if d.a.isMobile() {
+			bar.Show()
+		}
 		d.a.win.Canvas().Focus(editor)
 		if editing != nil {
 			editing(true)
 		}
 	}
 	row.OnTap = start
-	return container.NewThemeOverride(container.NewStack(row, editor), compactTheme{}), start, row
+	return container.NewThemeOverride(container.NewVBox(container.NewStack(row, editor), bar), compactTheme{}), start, row
 }
 
 func (d *detailsView) textField(e *Entry, label, value string, multiline, password bool, set func(string), key string) fyne.CanvasObject {
