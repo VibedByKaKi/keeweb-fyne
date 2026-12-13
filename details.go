@@ -32,6 +32,9 @@ type detailsView struct {
 
 	// pickingIcon shows the grid of icons in place of the fields.
 	pickingIcon bool
+	// reveal lists the empty fields that Hide empty fields shows for now, and pendingEdit is the field to edit next.
+	reveal      map[string]bool
+	pendingEdit string
 }
 
 func newDetailsView(a *App) *detailsView {
@@ -88,6 +91,8 @@ func (bodyLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 func (d *detailsView) show(e *Entry) {
 	if e != d.entry {
 		d.pickingIcon = false
+		d.reveal = map[string]bool{}
+		d.pendingEdit = ""
 	}
 	d.entry = e
 	d.holder.Objects = nil
@@ -126,9 +131,7 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	colorBtn := newIconButton(entryColorIcon(e.Color), nil)
 	colorBtn.Pad = 4
 	colorBtn.IconPx = 30
-	if !inTrash {
-		colorBtn.OnTap = func() { d.colorMenu(e, colorBtn) }
-	}
+	colorBtn.OnTap = func() { d.colorMenu(e, colorBtn) }
 
 	d.titleText = newCLabel(titleOf(e), theme.ColorNameForeground)
 	d.titleText.SetSize(2.0)
@@ -139,6 +142,7 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	d.titleTap.Pad = fyne.NewSize(6, 2)
 	d.titleEdit = newBlurEntry()
 	d.titleEdit.TextStyle = fyne.TextStyle{Bold: true}
+	d.titleEdit.SetPlaceHolder("Title")
 	d.titleEdit.Hide()
 	if h := d.titleEdit.MinSize().Height; h > d.titleTap.MinHeight {
 		d.titleTap.MinHeight = h
@@ -163,13 +167,29 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 		a.win.Canvas().Unfocus()
 	}
 	d.titleEdit.OnBlur = commit
+	// Escape drops the edit, and removes an entry that was just added and has no title.
+	d.titleEdit.OnKey = func(k *fyne.KeyEvent) bool {
+		if k.Name != fyne.KeyEscape {
+			return false
+		}
+		if e.NewEntry && e.Title == "" {
+			e.Vault.Remove(e)
+			a.selected = nil
+			a.showDetails = false
+			a.refreshAll()
+			a.win.Canvas().Unfocus()
+			return true
+		}
+		d.titleEdit.SetText(e.Title)
+		commit()
+		a.win.Canvas().Unfocus()
+		return true
+	}
 
 	iconBtn := newIconButton(entryIconRes(e.IconID, ""), nil)
-	if !inTrash {
-		iconBtn.OnTap = func() {
-			d.pickingIcon = !d.pickingIcon
-			d.show(e)
-		}
+	iconBtn.OnTap = func() {
+		d.pickingIcon = !d.pickingIcon
+		d.show(e)
 	}
 	iconBtn.W, iconBtn.H = 48, 42
 	iconBtn.IconPx = 30
@@ -190,14 +210,29 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	if issue := d.issueFor(e); issue != "" {
 		fields.Add(d.issueBanner(e, issue))
 	}
-	rows(fields, d.textField(e, "User", e.User, false, false, func(v string) { e.User = v }, "UserName"))
+	hide := a.fa.Preferences().Bool("hideEmptyFields")
+	shows := func(name string, filled bool) bool { return !hide || filled || d.reveal[name] }
+	if shows("User", e.User != "") {
+		rows(fields, d.textField(e, "User", e.User, false, false, func(v string) { e.User = v }, "UserName"))
+	}
 	rows(fields, d.passwordField(e))
-	rows(fields, d.textField(e, "Website", e.URL, false, false, func(v string) { e.URL = v }, "URL"))
-	rows(fields, d.textField(e, "Notes", e.Notes, true, false, func(v string) { e.Notes = v }, "Notes"))
-	rows(fields, d.textField(e, "Tags", strings.Join(e.Tags, ", "), false, false, func(v string) { e.Tags = splitTags(v) }, "Tags"))
-	rows(fields, d.expiresField(e))
+	if shows("Website", e.URL != "") {
+		rows(fields, d.textField(e, "Website", e.URL, false, false, func(v string) { e.URL = v }, "URL"))
+	}
+	if shows("Notes", e.Notes != "") {
+		rows(fields, d.textField(e, "Notes", e.Notes, true, false, func(v string) { e.Notes = v }, "Notes"))
+	}
+	if shows("Tags", len(e.Tags) > 0) {
+		rows(fields, d.textField(e, "Tags", strings.Join(e.Tags, ", "), false, false, func(v string) { e.Tags = splitTags(v) }, "Tags"))
+	}
+	if shows("Expires", e.Expires) {
+		rows(fields, d.expiresField(e))
+	}
 	for i := range e.Custom {
 		i := i
+		if isOTPKey(e.Custom[i].Key) {
+			continue
+		}
 		rows(fields, d.customField(e, i))
 	}
 	for _, f := range e.Custom {
@@ -253,7 +288,7 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 
 	top := container.NewVBox(back, container.New(layout.NewCustomPaddedLayout(0, 9, 0, 0), header))
 	var pane fyne.CanvasObject = body
-	if d.pickingIcon && !inTrash {
+	if d.pickingIcon {
 		pane = d.iconGrid(e)
 	}
 	inner := container.NewBorder(top, buttons, nil, nil, pane)
@@ -296,7 +331,7 @@ func entryColorIcon(color string) fyne.Resource {
 }
 
 func (d *detailsView) editTitle() {
-	if d.entry == nil || d.titleEdit == nil || d.entry.Group.Trash {
+	if d.entry == nil || d.titleEdit == nil {
 		return
 	}
 	d.titleEdit.SetText(d.entry.Title)
@@ -420,10 +455,17 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		}
 	}
 	editor.OnBlur = commit
-	start := func() {
-		if e.Group.Trash {
-			return
+	// Escape drops the edit, like in KeeWeb.
+	editor.OnKey = func(k *fyne.KeyEvent) bool {
+		if k.Name != fyne.KeyEscape {
+			return false
 		}
+		editor.SetText(cur)
+		commit()
+		d.a.win.Canvas().Unfocus()
+		return true
+	}
+	start := func() {
 		editor.SetText(cur)
 		row.Hide()
 		editor.Show()
@@ -450,6 +492,10 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 		}
 	}, nil)
 	var right fyne.CanvasObject = box
+	if d.pendingEdit == label {
+		d.pendingEdit = ""
+		later(start)
+	}
 	if key == "URL" {
 		// Like KeeWeb, a click on the address opens it and a click on the empty part of the row edits it.
 		if link := valueRow; link != nil {
@@ -580,26 +626,17 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 		}
 		return e.Custom[i].Value
 	}
-	box, _, _ := d.valueBox(e, f.Value, false, f.Protected, shown, func(v string) { e.Custom[i].Value = v }, nil, nil)
+	box, start, _ := d.valueBox(e, f.Value, false, f.Protected, shown, func(v string) { e.Custom[i].Value = v }, nil, nil)
+	if d.pendingEdit == f.Key {
+		d.pendingEdit = ""
+		later(start)
+	}
 	return container.New(fieldLayout{}, d.label(f.Key, func() string { return e.Custom[i].Value }), box)
 }
 
 func (d *detailsView) addField(e *Entry) fyne.CanvasObject {
 	hint := newCLabel("", theme.ColorNamePlaceHolder)
-	row := newTapRow(hint, func() {
-		if e.Group.Trash {
-			return
-		}
-		d.a.promptText("Add field", "Name", "", func(name string) {
-			name = strings.TrimSpace(name)
-			if name == "" || builtinKeys[name] {
-				return
-			}
-			e.Custom = append(e.Custom, Field{Key: name})
-			d.touch(e)
-			d.show(e)
-		})
-	})
+	row := newTapRow(hint, func() { d.addNewField(e, "New Field") })
 	row.Pad = fyne.NewSize(2, 0)
 	// KeeWeb shows the hint only while the pointer is over the row.
 	row.OnHover = func(in bool) {
@@ -614,7 +651,10 @@ func (d *detailsView) addField(e *Entry) fyne.CanvasObject {
 	}
 	more := newCLabel("more…", theme.ColorNamePlaceHolder)
 	more.TrailAlign = true
-	return container.New(fieldLayout{}, newTapRowStatic(more), row)
+	moreRow := newTapRow(more, nil)
+	moreRow.Pad = fyne.NewSize(4, 0)
+	moreRow.OnTap = func() { d.moreMenu(e, moreRow) }
+	return container.New(fieldLayout{}, moreRow, row)
 }
 
 func newTapRowStatic(o fyne.CanvasObject) fyne.CanvasObject {
@@ -626,7 +666,10 @@ func newTapRowStatic(o fyne.CanvasObject) fyne.CanvasObject {
 
 func (d *detailsView) historyRow(e *Entry) fyne.CanvasObject {
 	text := fmt.Sprintf("%d records", e.History)
-	if e.History == 1 {
+	switch e.History {
+	case 0:
+		text = "empty"
+	case 1:
 		text = "1 record"
 	}
 	var v fyne.CanvasObject
@@ -668,7 +711,7 @@ func (d *detailsView) moveToTrash(e *Entry) {
 
 func (d *detailsView) deleteForever(e *Entry) {
 	a := d.a
-	dialog.NewConfirm("Delete permanently?", "You will not be able to restore it", func(ok bool) {
+	dialog.NewConfirm("Delete from trash?", "You will not be able to put it back.\n\nTo quickly remove all items from trash, click Empty icon in Trash menu.", func(ok bool) {
 		if !ok {
 			return
 		}

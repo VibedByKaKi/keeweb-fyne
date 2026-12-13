@@ -140,15 +140,6 @@ func (m *menuView) addGroup(box *fyne.Container, g *Group, depth int) {
 
 func (m *menuView) groupMenu(g *Group, anchor fyne.CanvasObject) { m.a.showGroupPanel(g) }
 
-func moveEntriesToTrash(g *Group) {
-	for _, e := range append([]*Entry(nil), g.Entries...) {
-		g.Vault.Delete(e)
-	}
-	for _, c := range g.Groups {
-		moveEntriesToTrash(c)
-	}
-}
-
 func (m *menuView) confirmEmptyTrash() {
 	a := m.a
 	d := dialog.NewConfirm("Empty Trash?", "You will not be able to put items back", func(ok bool) {

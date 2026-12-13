@@ -257,6 +257,8 @@ func (r *iconButtonRenderer) Destroy() {}
 type blurEntry struct {
 	widget.Entry
 	OnBlur func()
+	// OnKey sees a key before the entry does and returns true when it used it.
+	OnKey func(*fyne.KeyEvent) bool
 }
 
 func newBlurEntry() *blurEntry {
@@ -279,6 +281,9 @@ func (e *blurEntry) TypedRune(r rune) {
 
 func (e *blurEntry) TypedKey(k *fyne.KeyEvent) {
 	markActive()
+	if e.OnKey != nil && e.OnKey(k) {
+		return
+	}
 	e.Entry.TypedKey(k)
 }
 

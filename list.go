@@ -105,6 +105,21 @@ func newListView(a *App) *listView {
 	l := &listView{a: a}
 	l.search = newBlurEntry()
 	l.search.OnSubmitted = func(string) { a.win.Canvas().Unfocus() }
+	// KeeWeb moves through the list with the arrow keys while the search box has the focus, and Escape clears it.
+	l.search.OnKey = func(k *fyne.KeyEvent) bool {
+		switch k.Name {
+		case fyne.KeyDown:
+			l.step(1)
+		case fyne.KeyUp:
+			l.step(-1)
+		case fyne.KeyEscape:
+			l.search.SetText("")
+			a.win.Canvas().Unfocus()
+		default:
+			return false
+		}
+		return true
+	}
 	l.search.OnChanged = func(s string) {
 		a.query = s
 		if s == "" {
@@ -183,14 +198,14 @@ func (l *listView) buildAdvanced() {
 		}
 		o := &a.opts
 		grid := container.NewGridWithColumns(2,
-			check("User", &o.User), check("Other", &o.Other),
-			check("Website", &o.URL), check("Protected", &o.Protect),
+			check("User", &o.User), check("Other fields", &o.Other),
+			check("Website", &o.URL), check("Secure fields", &o.Protect),
 			check("Notes", &o.Notes), check("Password", &o.Pass),
 			check("Title", &o.Title),
 		)
 		opts := container.NewGridWithColumns(2,
-			check("Case sensitive", &o.Case), check("Regular expression", &o.Regex),
-			check("History", &o.History), check("Exact match", &o.Exact),
+			check("Match case", &o.Case), check("RegEx", &o.Regex),
+			check("History", &o.History), check("Exact", &o.Exact),
 		)
 		l.adv.Add(container.New(layout.NewCustomPaddedLayout(0, 4, 12, 12), container.NewVBox(muted("Search in:"), grid, muted("Options:"), opts)))
 	}
