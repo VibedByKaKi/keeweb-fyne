@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
 	"image/color"
@@ -483,10 +484,11 @@ func (s *openScreen) openSelected() {
 					case s.a.hasName(v.Name):
 						v.Name = s.a.freeName(v.Name)
 						v.Root.Name = v.Name
-						if keepBoth {
-							// The new copy has its own origin, so that opening the file again finds it and not the other.
-							origin += "#" + v.Name
-						}
+					}
+					if keepBoth {
+						// The new copy has its own origin, so that it does not share one with the copy that stays. The
+						// browser never gives that origin back, so opening the file again asks the question again.
+						origin += "#" + v.Name
 					}
 					s.a.cacheDataFrom(v.Name, origin, data)
 					s.a.rememberKey(v.Name, keyName, key, keyPath)
@@ -495,7 +497,12 @@ func (s *openScreen) openSelected() {
 				}
 				// A browser and a phone do not tell the folder, so a stored file of this name may be the same file or
 				// another one. The user decides.
-				if stored != "" && !open(stored) && !f.cached {
+				// The same bytes are the same file, which needs no question.
+				same := false
+				if old, ok := s.a.cachedData(stored); ok {
+					same = bytes.Equal(old, data)
+				}
+				if stored != "" && !open(stored) && !f.cached && !same {
 					dialog.NewCustomConfirm("File already stored", "Replace", "Keep both",
 						wrapLabel("A file named "+stored+" is already stored in the app. Replace it with this file, or keep both?"),
 						func(replace bool) { finish(!replace) }, s.a.win).Show()
@@ -503,7 +510,7 @@ func (s *openScreen) openSelected() {
 				}
 				finish(false)
 				return
-						default:
+			default:
 				s.a.rememberFile(v.Name, f.path)
 			}
 			s.a.rememberKey(v.Name, keyName, key, keyPath)
