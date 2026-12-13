@@ -153,3 +153,38 @@ func TestGeneratorPresets(t *testing.T) {
 		t.Errorf("derived options are %+v", d)
 	}
 }
+
+func TestRenameTag(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	a.openScreen.openDemo()
+	a.showTagPanel("Internet")
+	n := 0
+	for _, e := range a.vaults[0].AllEntries() {
+		for _, tag := range e.Tags {
+			if tag == "Internet" {
+				n++
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("the demo has no Internet tag")
+	}
+	a.group.renameTag("Web")
+	back := 0
+	for _, e := range a.vaults[0].AllEntries() {
+		for _, tag := range e.Tags {
+			if tag == "Internet" {
+				t.Error("the old tag is still there")
+			}
+			if tag == "Web" {
+				back++
+			}
+		}
+	}
+	if back != n {
+		t.Errorf("%d entries have the new tag, want %d", back, n)
+	}
+	if a.filter.Kind != filterTag || a.filter.Tag != "Web" {
+		t.Errorf("the filter is %+v", a.filter)
+	}
+}
