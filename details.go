@@ -37,6 +37,10 @@ type detailsView struct {
 	pendingEdit string
 	// shownSecrets lists the protected fields that were revealed with the menu of the field.
 	shownSecrets map[string]bool
+	// otpGen counts the one-time code fields, so that the timer of an old one stops.
+	otpGen int
+	// lastRefresh redraws the text of the value box that was built last.
+	lastRefresh func()
 	// markdownNext makes the next value box render its text as Markdown.
 	markdownNext bool
 }
@@ -245,7 +249,7 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	}
 	for _, f := range e.Custom {
 		if strings.EqualFold(f.Key, "otp") || f.Key == "TOTP Seed" {
-			rows(fields, d.otpField(f.Value))
+			rows(fields, d.otpField(e, f.Key))
 			break
 		}
 	}
@@ -563,6 +567,11 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		}
 	}
 	row.OnTap = start
+	d.lastRefresh = func() {
+		if editor.Hidden {
+			setDisplay(shown())
+		}
+	}
 	return container.NewThemeOverride(container.NewVBox(container.NewStack(row, editor), bar), compactTheme{}), start, row
 }
 
@@ -961,20 +970,52 @@ func (d *detailsView) attachmentMenu(e *Entry, i int) {
 	widget.ShowPopUpMenuAtPosition(fyne.NewMenu("", items...), d.a.win.Canvas(), fyne.NewPos(d.root.Position().X+40, d.root.Size().Height-60))
 }
 
-// otpField shows the current one-time code. Clicking the name copies it, like the other fields.
-func (d *detailsView) otpField(spec string) fyne.CanvasObject {
-	code := func() string {
-		c, err := totpCode(spec, time.Now())
+// otpField shows the current one-time code, which refreshes every second. Clicking the name copies the code, and
+// clicking the code edits the secret, like in KeeWeb.
+func (d *detailsView) otpField(e *Entry, key string) fyne.CanvasObject {
+	index := func() int {
+		for i, f := range e.Custom {
+			if f.Key == key {
+				return i
+			}
+		}
+		return -1
+	}
+	spec := func() string {
+		if i := index(); i >= 0 {
+			return e.Custom[i].Value
+		}
+		return ""
+	}
+	shown := func() string {
+		c, err := totpCode(spec(), time.Now())
 		if err != nil {
 			return "invalid"
 		}
 		return c[:len(c)/2] + " " + c[len(c)/2:]
 	}
-	v := newCLabel(code(), theme.ColorNameForeground)
+	box, _, _ := d.valueBox(e, spec(), false, true, shown, func(v string) {
+		if i := index(); i >= 0 && v != "" {
+			e.Custom[i].Value = v
+		}
+	}, nil, nil)
+	// The code changes every 30 seconds, so the field draws it again each second while it is on the screen.
+	redraw := d.lastRefresh
+	d.otpGen++
+	gen := d.otpGen
+	var tick func()
+	tick = func() {
+		if d.otpGen != gen || d.entry != e {
+			return
+		}
+		redraw()
+		time.AfterFunc(time.Second, func() { fyne.Do(tick) })
+	}
+	time.AfterFunc(time.Second, func() { fyne.Do(tick) })
 	return container.New(fieldLayout{}, d.label("One-time code", func() string {
-		c, _ := totpCode(spec, time.Now())
+		c, _ := totpCode(spec(), time.Now())
 		return c
-	}), container.New(layout.NewCustomPaddedLayout(0, 0, 2, 0), v))
+	}), box)
 }
 
 // middleLayout gives its child at least H of height and centers it, like the 35 px field rows of KeeWeb on a phone.
