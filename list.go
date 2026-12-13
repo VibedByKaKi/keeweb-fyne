@@ -2,11 +2,13 @@ package main
 
 import (
 	"image/color"
+	"sort"
 	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -312,17 +314,52 @@ func (l *listView) createMenu() {
 	if !a.isMobile() {
 		hint = "(Alt+N)"
 	}
-	a.showDropdown(l.newBtn, []popupRow{
+	rows := []popupRow{
 		{Icon: widget.NewIcon(iconFor("key", "")), Text: "Entry", Hint: hint, Action: func() { l.newEntry() }},
 		{Icon: widget.NewIcon(iconFor("folder", "")), Text: "Group", Action: func() { l.newGroup() }},
-		{Icon: widget.NewIcon(iconFor("doc", "")), Text: "Template", Action: func() { l.newTemplate() }},
-	})
+	}
+	// The entries of the Templates group are listed, and a click makes an entry from one, like in KeeWeb.
+	for _, t := range a.templates() {
+		t := t
+		text := t.Title
+		if len(a.vaults) > 1 {
+			text = t.Vault.Name + " / " + t.Title
+		}
+		rows = append(rows, popupRow{Icon: widget.NewIcon(entryIconRes(t.IconID, "")), Text: text, Action: func() { l.newEntryFrom(t) }})
+	}
+	rows = append(rows, popupRow{Icon: widget.NewIcon(iconFor("doc", "")), Text: "Template", Action: func() { l.newTemplate() }})
+	a.showDropdown(l.newBtn, rows)
 }
 
-// newTemplate adds an entry to the Templates group, which it creates when the file has none.
+// templates are the entries of the Templates groups, by title.
+func (a *App) templates() []*Entry {
+	var out []*Entry
+	for _, v := range a.vaults {
+		for _, g := range v.Root.Groups {
+			if g.Name == "Templates" {
+				out = append(out, g.Entries...)
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
+	return out
+}
+
+// newTemplate adds an entry to the Templates group, which it creates when the file has none. The first time, it
+// explains what templates are.
 func (l *listView) newTemplate() {
 	a := l.a
 	if !a.hasVaults() || a.panel != "" || !a.main.Visible() {
+		return
+	}
+	if !a.fa.Preferences().Bool("templateHelpShown") {
+		dialog.NewCustomConfirm("Templates", "OK", "Cancel",
+			wrapLabel("Templates allow you to create entries with one click. Add something to template entry and then click \"+\" again to use this template.\nYou can always find your templates in Templates group."), func(ok bool) {
+				if ok {
+					a.fa.Preferences().SetBool("templateHelpShown", true)
+					l.newTemplate()
+				}
+			}, a.win).Show()
 		return
 	}
 	v := a.vaults[0]
@@ -390,7 +427,10 @@ func (l *listView) step(delta int) {
 }
 
 // newEntry creates an entry in the selected group, or the first group of the active file.
-func (l *listView) newEntry() {
+func (l *listView) newEntry() { l.newEntryFrom(nil) }
+
+// newEntryFrom creates an entry like newEntry does, with the fields of a template entry when there is one.
+func (l *listView) newEntryFrom(tpl *Entry) {
 	a := l.a
 	if !a.hasVaults() || a.panel != "" || !a.main.Visible() {
 		return
@@ -418,6 +458,13 @@ func (l *listView) newEntry() {
 	e := g.Vault.AddEntry(g, tag)
 	if a.fa.Preferences().Bool("useGroupIconForEntries") && g.IconID != 0 {
 		e.IconID = g.IconID
+	}
+	if tpl != nil {
+		e.User, e.Password, e.URL, e.Notes = tpl.User, tpl.Password, tpl.URL, tpl.Notes
+		e.Tags = append([]string(nil), tpl.Tags...)
+		e.Color, e.IconID = tpl.Color, tpl.IconID
+		e.Custom = append([]Field(nil), tpl.Custom...)
+		e.Title = ""
 	}
 	a.query = ""
 	l.search.SetText("")

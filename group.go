@@ -65,7 +65,8 @@ func (p *groupPanel) refresh() {
 		a.foot.refresh()
 	}
 	name.OnSubmitted = func(string) { p.close() }
-	if readonly {
+	// The top group is the file itself, so its name is the name of the file and is changed in the file settings.
+	if readonly || g.Parent == nil {
 		name.Disable()
 	}
 	search := widget.NewCheck("Enable searching entries in this group", func(v bool) {
@@ -117,6 +118,9 @@ func (p *groupPanel) refresh() {
 		return widget.NewLabelWithStyle(s, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	}
 	form := container.NewVBox(bold("Name:"), name, search, bold("Icon:"), iconPart)
+	if g.Parent == nil {
+		form = container.NewVBox(bold("Name:"), name, bold("Icon:"), iconPart)
+	}
 	content := container.New(layout.NewCustomPaddedLayout(0, 12, 18, 18), container.NewVScroll(form))
 	var bottom fyne.CanvasObject = layout.NewSpacer()
 	if !readonly && g.Parent != nil {
