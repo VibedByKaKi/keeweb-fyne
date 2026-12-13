@@ -1,0 +1,185 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"strconv"
+	"strings"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/widget"
+	"github.com/tobischo/gokeepasslib/v3"
+)
+
+// The encryption settings of a file, like the Encryption section of the file page in KeeWeb. KDBX 3 files have one
+// algorithm and one key derivation, so only the rounds can change there.
+
+const (
+	cipherAES      = "AES-256"
+	cipherChaCha   = "ChaCha20"
+	kdfArgon2      = "Argon2d"
+	kdfAESName     = "AES"
+	megabyte       = 1024 * 1024
+	maxKdfMegabyte = 4096
+)
+
+// formatLabel names the format of the file, such as "KDBX4".
+func (v *Vault) formatLabel() string {
+	if v.db.Header.IsKdbx4() {
+		return "KDBX4"
+	}
+	return "KDBX3"
+}
+
+// isV4 tells whether the file can pick its algorithm and key derivation.
+func (v *Vault) isV4() bool { return v.db.Header.IsKdbx4() }
+
+// Cipher is the name of the encryption algorithm of the file.
+func (v *Vault) Cipher() string {
+	if bytes.Equal(v.db.Header.FileHeaders.CipherID, gokeepasslib.CipherChaCha20) {
+		return cipherChaCha
+	}
+	return cipherAES
+}
+
+// SetCipher picks the algorithm of a KDBX 4 file. The initial vector length depends on it, so a new one is made.
+func (v *Vault) SetCipher(name string) {
+	if !v.isV4() || name == v.Cipher() {
+		return
+	}
+	fh := v.db.Header.FileHeaders
+	size := 16
+	fh.CipherID = gokeepasslib.CipherAES
+	if name == cipherChaCha {
+		size = 12
+		fh.CipherID = gokeepasslib.CipherChaCha20
+	}
+	fh.EncryptionIV = make([]byte, size)
+	rand.Read(fh.EncryptionIV)
+	v.setModified()
+}
+
+// Kdf is the name of the key derivation function of the file.
+func (v *Vault) Kdf() string {
+	if v.isV4() && bytes.Equal(v.db.Header.FileHeaders.KdfParameters.UUID, gokeepasslib.KdfArgon2) {
+		return kdfArgon2
+	}
+	return kdfAESName
+}
+
+// SetKdf picks the key derivation function of a KDBX 4 file and gives its parameters their defaults.
+func (v *Vault) SetKdf(name string) {
+	if !v.isV4() || name == v.Kdf() {
+		return
+	}
+	k := v.db.Header.FileHeaders.KdfParameters
+	if name == kdfArgon2 {
+		k.UUID = gokeepasslib.KdfArgon2
+		k.Rounds = 0
+		k.Iterations, k.Memory, k.Parallelism = 2, 64*megabyte, 2
+	} else {
+		k.UUID = gokeepasslib.KdfAES4
+		k.Iterations, k.Memory, k.Parallelism = 0, 0, 0
+		k.Rounds = 100000
+	}
+	rand.Read(k.Salt[:])
+	v.setModified()
+}
+
+// Rounds are the transform rounds of the AES key derivation.
+func (v *Vault) Rounds() int {
+	if v.isV4() {
+		return int(v.db.Header.FileHeaders.KdfParameters.Rounds)
+	}
+	return int(v.db.Header.FileHeaders.TransformRounds)
+}
+
+// SetRounds changes the transform rounds. A value under 1 is ignored.
+func (v *Vault) SetRounds(n int) {
+	if n < 1 || n == v.Rounds() {
+		return
+	}
+	if v.isV4() {
+		v.db.Header.FileHeaders.KdfParameters.Rounds = uint64(n)
+	} else {
+		v.db.Header.FileHeaders.TransformRounds = uint64(n)
+	}
+	v.setModified()
+}
+
+// Argon2 returns the iterations, the memory in megabytes and the parallelism.
+func (v *Vault) Argon2() (iterations, memory, parallelism int) {
+	k := v.db.Header.FileHeaders.KdfParameters
+	return int(k.Iterations), int(k.Memory / megabyte), int(k.Parallelism)
+}
+
+// SetArgon2 changes the Argon2 parameters. A value under 1, or a memory over the limit, is ignored.
+func (v *Vault) SetArgon2(iterations, memory, parallelism int) {
+	if v.Kdf() != kdfArgon2 || iterations < 1 || memory < 1 || memory > maxKdfMegabyte || parallelism < 1 || parallelism > 255 {
+		return
+	}
+	i, m, p := v.Argon2()
+	if i == iterations && m == memory && p == parallelism {
+		return
+	}
+	k := v.db.Header.FileHeaders.KdfParameters
+	k.Iterations, k.Memory, k.Parallelism = uint64(iterations), uint64(memory)*megabyte, uint32(parallelism)
+	v.setModified()
+}
+
+// encryption builds the encryption fields of the file page.
+func (s *settingsView) encryption(v *Vault) fyne.CanvasObject {
+	a := s.a
+	bold := func(t string) fyne.CanvasObject {
+		return widget.NewLabelWithStyle(t, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	}
+	number := func(n int, set func(int)) *blurEntry {
+		e := newBlurEntry()
+		e.SetText(strconv.Itoa(n))
+		e.OnChanged = func(t string) {
+			if n, err := strconv.Atoi(strings.TrimSpace(t)); err == nil {
+				set(n)
+				a.foot.refresh()
+			}
+		}
+		return e
+	}
+	box := container.NewVBox(bold("File format:"), widget.NewLabel(v.formatLabel()))
+	if !v.isV4() {
+		box.Add(bold("Encryption algorithm:"))
+		box.Add(widget.NewLabel(cipherAES))
+		box.Add(bold("Key transform rounds:"))
+		box.Add(a.sixty(number(v.Rounds(), v.SetRounds)))
+		return box
+	}
+	cipher := widget.NewSelect([]string{cipherAES, cipherChaCha}, nil)
+	cipher.Selected = v.Cipher()
+	cipher.OnChanged = func(c string) { v.SetCipher(c); a.foot.refresh() }
+
+	rounds := container.NewVBox(bold("Key transform rounds:"), a.sixty(number(v.Rounds(), v.SetRounds)))
+	i, m, p := v.Argon2()
+	argon := container.NewVBox(
+		bold("Iterations:"), a.sixty(number(i, func(n int) { _, m, p := v.Argon2(); v.SetArgon2(n, m, p) })),
+		bold("Memory, MB:"), a.sixty(number(m, func(n int) { i, _, p := v.Argon2(); v.SetArgon2(i, n, p) })),
+		bold("Parallelism:"), a.sixty(number(p, func(n int) { i, m, _ := v.Argon2(); v.SetArgon2(i, m, n) })))
+	show := func() {
+		setVisible(argon, v.Kdf() == kdfArgon2)
+		setVisible(rounds, v.Kdf() == kdfAESName)
+	}
+	kdf := widget.NewSelect([]string{kdfArgon2, kdfAESName}, nil)
+	kdf.Selected = v.Kdf()
+	kdf.OnChanged = func(c string) {
+		v.SetKdf(c)
+		a.foot.refresh()
+		s.refresh()
+	}
+	show()
+	box.Add(bold("Encryption algorithm:"))
+	box.Add(a.sixty(cipher))
+	box.Add(bold("Key derivation function:"))
+	box.Add(a.sixty(kdf))
+	box.Add(argon)
+	box.Add(rounds)
+	return box
+}

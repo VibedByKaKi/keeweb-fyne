@@ -63,3 +63,45 @@ func TestHistoryLimit(t *testing.T) {
 		t.Errorf("history has %d states, want 2", e.History)
 	}
 }
+
+// The encryption settings of a file survive a save and a reopen.
+func TestEncryptionSettingsRoundTrip(t *testing.T) {
+	v, err := OpenDemo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopen := func() *Vault {
+		data, err := v.Encode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := OpenVault("Demo", "", data, "demo", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return again
+	}
+	if !v.isV4() {
+		v.SetRounds(1234)
+		if got := reopen().Rounds(); got != 1234 {
+			t.Fatalf("rounds %d, want 1234", got)
+		}
+		return
+	}
+	v.SetCipher(cipherChaCha)
+	v.SetKdf(kdfArgon2)
+	v.SetArgon2(3, 8, 2)
+	v.SetArgon2(0, 8, 2) // ignored
+	b := reopen()
+	i, m, p := b.Argon2()
+	if b.Cipher() != cipherChaCha || b.Kdf() != kdfArgon2 || i != 3 || m != 8 || p != 2 {
+		t.Fatalf("got %s %s %d %d %d", b.Cipher(), b.Kdf(), i, m, p)
+	}
+	v.SetCipher(cipherAES)
+	v.SetKdf(kdfAESName)
+	v.SetRounds(5000)
+	b = reopen()
+	if b.Cipher() != cipherAES || b.Kdf() != kdfAESName || b.Rounds() != 5000 {
+		t.Fatalf("got %s %s %d", b.Cipher(), b.Kdf(), b.Rounds())
+	}
+}

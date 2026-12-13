@@ -746,6 +746,8 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 	box.Add(a.sixty(nameEntry))
 	box.Add(bold("Default user:"))
 	box.Add(a.sixty(userEntry))
+	box.Add(settingsHeading("Encryption"))
+	box.Add(s.encryption(v))
 	box.Add(settingsHeading("History"))
 	box.Add(trash)
 	// The history settings of the file: how many states an entry keeps, and how much room they may take.
