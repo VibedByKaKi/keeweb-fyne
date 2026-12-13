@@ -192,3 +192,15 @@ func (d *detailsView) copyAll(e *Entry) {
 	d.a.fa.Clipboard().SetContent(strings.TrimRight(b.String(), "\n"))
 	d.a.toast("Copied")
 }
+
+// contextMenu is the menu of a right click on the details, like in KeeWeb.
+func (d *detailsView) contextMenu(e *Entry, pos fyne.Position) {
+	menu := fyne.NewMenu("",
+		fyne.NewMenuItem("Copy password", func() { d.a.copyText(e.Password, "Password") }),
+		fyne.NewMenuItem("Copy user", func() { d.a.copyText(e.User, "User") }),
+		fyne.NewMenuItem("Add a new field", func() { d.addNewField(e, "New Field") }),
+		fyne.NewMenuItem("Make a copy", func() { d.cloneEntry(e) }),
+		fyne.NewMenuItem("Copy all fields", func() { d.copyAll(e) }),
+	)
+	widget.ShowPopUpMenuAtPosition(menu, d.a.win.Canvas(), pos)
+}

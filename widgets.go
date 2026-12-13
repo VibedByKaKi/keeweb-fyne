@@ -520,3 +520,26 @@ func wrapLabel(s string) *widget.Label {
 	l.Wrapping = fyne.TextWrapWord
 	return l
 }
+
+// secondaryArea reports a right click or a long press on its content, when nothing inside takes it.
+type secondaryArea struct {
+	widget.BaseWidget
+	content  fyne.CanvasObject
+	OnSecond func(pos fyne.Position)
+}
+
+func newSecondaryArea(content fyne.CanvasObject, on func(pos fyne.Position)) *secondaryArea {
+	s := &secondaryArea{content: content, OnSecond: on}
+	s.ExtendBaseWidget(s)
+	return s
+}
+
+func (s *secondaryArea) CreateRenderer() fyne.WidgetRenderer {
+	return widget.NewSimpleRenderer(s.content)
+}
+
+func (s *secondaryArea) TappedSecondary(e *fyne.PointEvent) {
+	if s.OnSecond != nil {
+		s.OnSecond(e.AbsolutePosition)
+	}
+}

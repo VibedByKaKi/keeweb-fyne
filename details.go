@@ -109,7 +109,7 @@ func (d *detailsView) show(e *Entry) {
 	}
 	d.empty.Hide()
 	d.holder.Show()
-	d.holder.Objects = []fyne.CanvasObject{d.build(e)}
+	d.holder.Objects = []fyne.CanvasObject{newSecondaryArea(d.build(e), func(pos fyne.Position) { d.contextMenu(e, pos) })}
 	d.root.Refresh()
 }
 
