@@ -32,8 +32,8 @@ func newEntryRow(a *App) *entryRow {
 	r.bg = canvas.NewRectangle(color.Transparent)
 	r.bg.CornerRadius = theme.InputRadiusSize()
 	// Like in KeeWeb the icon is on the line of the title, and the description starts under the icon.
-	first := container.NewBorder(nil, nil, container.New(layout.NewCustomPaddedLayout(0, 0, 4, 0), container.NewCenter(sized(15, 15, r.icon))), nil, r.title)
-	r.box = container.New(layout.NewCustomPaddedLayout(6.3, 6.3, 4, 4), container.New(layout.NewCustomPaddedVBoxLayout(0), first, r.descr))
+	first := container.NewBorder(nil, nil, container.New(layout.NewCustomPaddedLayout(0, 0, 0, 4), container.NewCenter(sized(15, 15, r.icon))), nil, r.title)
+	r.box = container.New(layout.NewCustomPaddedLayout(6.3, 6.3, 12, 8), container.New(layout.NewCustomPaddedVBoxLayout(0), first, r.descr))
 	r.ExtendBaseWidget(r)
 	return r
 }
