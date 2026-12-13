@@ -76,3 +76,24 @@ func (v *Vault) TrashGroup(g *Group) {
 	v.forgetGroup(g)
 	v.setModified()
 }
+
+// MoveEntryToFile moves an entry into a group of another open file, like dragging it there in KeeWeb. The target file
+// gets a copy of the entry and the source file forgets the original.
+func MoveEntryToFile(e *Entry, g *Group) *Entry {
+	if g == nil || e.Vault == g.Vault {
+		return nil
+	}
+	c := g.Vault.AddEntry(g, "")
+	c.Title, c.User, c.Password, c.URL, c.Notes = e.Title, e.User, e.Password, e.URL, e.Notes
+	c.Tags = append([]string(nil), e.Tags...)
+	c.Color, c.IconID = e.Color, e.IconID
+	c.Created, c.Updated = e.Created, time.Now()
+	c.Expires, c.Expiry = e.Expires, e.Expiry
+	c.IgnoreIssues = e.IgnoreIssues
+	c.Custom = append([]Field(nil), e.Custom...)
+	c.Attach = append([]Attachment(nil), e.Attach...)
+	c.NewEntry = false
+	e.Vault.Remove(e)
+	g.Vault.setModified()
+	return c
+}

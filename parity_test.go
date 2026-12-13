@@ -405,3 +405,21 @@ func TestDropOnTheMenu(t *testing.T) {
 		t.Errorf("the entry is in %q, want %q", e.Group.Name, target.group.Name)
 	}
 }
+
+// An entry dragged to a group of another file moves there with its fields and leaves the first file.
+func TestMovingAnEntryToAnotherFile(t *testing.T) {
+	from, to := NewVault("From"), NewVault("To")
+	e := from.AddEntry(from.Root, "")
+	e.Title, e.Password, e.Tags = "Mail", "secret", []string{"work"}
+	e.Attach = []Attachment{{Name: "a.txt", Data: []byte("x")}}
+	c := MoveEntryToFile(e, to.Root)
+	if c == nil || c.Vault != to || c.Title != "Mail" || c.Password != "secret" || len(c.Attach) != 1 || c.Tags[0] != "work" {
+		t.Fatalf("copy is wrong: %+v", c)
+	}
+	if len(from.Root.Entries) != 0 || len(to.Root.Entries) != 1 || !to.Modified || !from.Modified {
+		t.Fatal("the entry is not in the target file only")
+	}
+	if MoveEntryToFile(c, to.Root) != nil {
+		t.Error("a move inside one file went through the file move")
+	}
+}
