@@ -116,3 +116,23 @@ func TestEncryptionSettingsRoundTrip(t *testing.T) {
 		t.Fatalf("got %s %s %d", b.Cipher(), b.Kdf(), b.Rounds())
 	}
 }
+
+// A file with an algorithm that the app does not know is shown as such and can be converted.
+func TestUnknownCipherIsNotAES(t *testing.T) {
+	v := NewVault("T")
+	if !v.isV4() {
+		t.Skip("the new file is not KDBX4")
+	}
+	v.db.Header.FileHeaders.CipherID = []byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
+	if v.Cipher() != cipherOther {
+		t.Fatalf("cipher %s, want %s", v.Cipher(), cipherOther)
+	}
+	v.SetCipher(cipherOther) // nothing to pick
+	if v.Cipher() != cipherOther {
+		t.Fatal("picking Other changed the file")
+	}
+	v.SetCipher(cipherAES)
+	if v.Cipher() != cipherAES {
+		t.Fatalf("cipher %s after converting", v.Cipher())
+	}
+}

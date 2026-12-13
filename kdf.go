@@ -18,6 +18,7 @@ import (
 const (
 	cipherAES      = "AES-256"
 	cipherChaCha   = "ChaCha20"
+	cipherOther    = "Other"
 	kdfArgon2      = "Argon2d"
 	kdfArgon2id    = "Argon2id"
 	kdfAESName     = "AES"
@@ -39,15 +40,19 @@ func (v *Vault) isV4() bool { return v.db.Header.IsKdbx4() }
 
 // Cipher is the name of the encryption algorithm of the file.
 func (v *Vault) Cipher() string {
-	if bytes.Equal(v.db.Header.FileHeaders.CipherID, gokeepasslib.CipherChaCha20) {
+	id := v.db.Header.FileHeaders.CipherID
+	switch {
+	case bytes.Equal(id, gokeepasslib.CipherChaCha20):
 		return cipherChaCha
+	case bytes.Equal(id, gokeepasslib.CipherAES):
+		return cipherAES
 	}
-	return cipherAES
+	return cipherOther
 }
 
 // SetCipher picks the algorithm of a KDBX 4 file. The initial vector length depends on it, so a new one is made.
 func (v *Vault) SetCipher(name string) {
-	if !v.isV4() || name == v.Cipher() {
+	if !v.isV4() || name == v.Cipher() || name == cipherOther {
 		return
 	}
 	fh := v.db.Header.FileHeaders
@@ -174,12 +179,16 @@ func (s *settingsView) encryption(v *Vault) fyne.CanvasObject {
 	box := container.NewVBox(bold("File format:"), widget.NewLabel(v.formatLabel()))
 	if !v.isV4() {
 		box.Add(bold("Encryption algorithm:"))
-		box.Add(widget.NewLabel(cipherAES))
+		box.Add(widget.NewLabel(v.Cipher()))
 		box.Add(bold("Key transform rounds:"))
 		box.Add(a.sixty(number(v.Rounds(), v.SetRounds)))
 		return box
 	}
-	cipher := widget.NewSelect([]string{cipherAES, cipherChaCha}, nil)
+	ciphers := []string{cipherAES, cipherChaCha}
+	if v.Cipher() == cipherOther {
+		ciphers = append(ciphers, cipherOther)
+	}
+	cipher := widget.NewSelect(ciphers, nil)
 	cipher.Selected = v.Cipher()
 	cipher.OnChanged = func(c string) { v.SetCipher(c); a.foot.refresh() }
 
