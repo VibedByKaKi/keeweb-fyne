@@ -140,10 +140,13 @@ func (e *Entry) states() []gokeepasslib.Entry {
 
 // deleteState removes one of the saved states.
 func (e *Entry) deleteState(h gokeepasslib.Entry) {
+	gone := false
 	for i := range e.raw.Histories {
 		var keep []gokeepasslib.Entry
 		for _, x := range e.raw.Histories[i].Entries {
-			if timeOf(x.Times.LastModificationTime).Equal(timeOf(h.Times.LastModificationTime)) && x.GetTitle() == h.GetTitle() && x.GetPassword() == h.GetPassword() {
+			// Only one state goes, even when another one looks the same.
+			if !gone && timeOf(x.Times.LastModificationTime).Equal(timeOf(h.Times.LastModificationTime)) && x.GetTitle() == h.GetTitle() && x.GetPassword() == h.GetPassword() {
+				gone = true
 				continue
 			}
 			keep = append(keep, x)

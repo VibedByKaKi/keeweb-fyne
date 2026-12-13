@@ -39,6 +39,7 @@ func (a *App) enabledColumns() []tableColumn {
 	prefs := a.fa.Preferences()
 	chosen := map[string]bool{}
 	if s := prefs.String("tableColumns"); s != "" {
+		// "-" is the choice of no column at all, which differs from no choice yet.
 		for _, v := range strings.Split(s, ",") {
 			chosen[v] = true
 		}
@@ -68,7 +69,11 @@ func (a *App) setColumn(val string, on bool) {
 			vals = append(vals, c.Val)
 		}
 	}
-	a.fa.Preferences().SetString("tableColumns", strings.Join(vals, ","))
+	saved := strings.Join(vals, ",")
+	if saved == "" {
+		saved = "-"
+	}
+	a.fa.Preferences().SetString("tableColumns", saved)
 }
 
 // cellText is what a column shows for an entry.

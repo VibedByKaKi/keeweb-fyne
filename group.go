@@ -234,6 +234,7 @@ func (p *groupPanel) renameTag(name string) {
 				if t == old {
 					e.pushHistory()
 					e.Tags[i] = name
+					e.Updated = time.Now()
 					changed = true
 				}
 			}
@@ -268,6 +269,7 @@ func (p *groupPanel) removeTag() {
 					if len(keep) != len(e.Tags) {
 						e.pushHistory()
 						e.Tags = keep
+						e.Updated = time.Now()
 						changed = true
 					}
 				}

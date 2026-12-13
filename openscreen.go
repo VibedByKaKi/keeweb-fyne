@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
+	"fmt"
 	"image/color"
 	"os"
 	"path/filepath"
@@ -23,6 +25,8 @@ type pendingFile struct {
 	data []byte
 	web  *WebDAV
 	rev  string
+	// cached is set for a file that comes from the app storage.
+	cached bool
 }
 
 // openScreen is the first screen: the Open, New, Demo and More icons and the password field.
@@ -262,7 +266,7 @@ func (s *openScreen) refreshLast() {
 					s.refreshLast()
 					return
 				}
-				s.setFile(&pendingFile{name: f.Name + ".kdbx", data: data})
+				s.setFile(&pendingFile{name: f.Name + ".kdbx", data: data, cached: true})
 				return
 			}
 			s.setFile(&pendingFile{name: f.Name, path: f.Path})
@@ -443,6 +447,10 @@ func (s *openScreen) openSelected() {
 				s.a.rememberFile(v.Name, f.path)
 			}
 			if f.web == nil && s.a.offlineOn() {
+				// A file from the disk never replaces a different stored file of the same name.
+				if old, ok := s.a.cachedData(v.Name); ok && !f.cached && !bytes.Equal(old, data) {
+					v.Name = s.a.freeName(v.Name)
+				}
 				s.a.cacheData(v.Name, data)
 			}
 			s.a.rememberKey(v.Name, keyName, key, keyPath)
@@ -460,13 +468,27 @@ func (s *openScreen) createNew() {
 	s.a.addVault(NewVault(name))
 }
 
+// hasName tells whether a file of that name is open or kept in the app storage.
 func (a *App) hasName(name string) bool {
 	for _, v := range a.vaults {
 		if v.Name == name {
 			return true
 		}
 	}
-	return false
+	_, stored := a.cachedData(name)
+	return stored
+}
+
+// freeName gives name, or name with a number when a file of that name is open or kept in the app storage.
+func (a *App) freeName(name string) string {
+	if !a.hasName(name) {
+		return name
+	}
+	for i := 2; ; i++ {
+		if n := fmt.Sprintf("%s (%d)", name, i); !a.hasName(n) {
+			return n
+		}
+	}
 }
 
 func (s *openScreen) openDemo() {

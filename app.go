@@ -253,11 +253,17 @@ func (a *App) rememberFile(name, path string) {
 	if path == "" {
 		return
 	}
-	var out []lastFile
-	out = append(out, lastFile{Name: name, Path: path})
+	out := []lastFile{{Name: name, Path: path}}
+	others := 0
 	for _, f := range a.last {
-		if f.Path != path && len(out) < 5 {
+		if f.Cached {
+			// A file that the app keeps stays on the list, because nothing else holds its data.
 			out = append(out, f)
+			continue
+		}
+		if f.Path != path && others < 4 {
+			out = append(out, f)
+			others++
 		}
 	}
 	a.last = out

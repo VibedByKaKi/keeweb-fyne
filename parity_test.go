@@ -256,3 +256,52 @@ func TestTableView(t *testing.T) {
 		t.Error("a phone shows the list, not the table")
 	}
 }
+
+func TestReviewFixes(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	// A name that is kept in the app storage is taken.
+	a.cacheData("Work", []byte("x"))
+	if !a.hasName("Work") || a.freeName("Work") != "Work (2)" {
+		t.Errorf("free name is %q", a.freeName("Work"))
+	}
+	// Files that the app keeps stay on the list, however many files are opened from the disk.
+	for i := 0; i < 12; i++ {
+		a.rememberFile("F"+itoa(i), "/tmp/f"+itoa(i)+".kdbx")
+	}
+	kept := false
+	for _, f := range a.last {
+		kept = kept || (f.Cached && f.Name == "Work")
+	}
+	if !kept {
+		t.Error("a stored file left the list")
+	}
+	// Renaming a file moves its stored copy.
+	a.renameStored("Work", "Job")
+	if _, ok := a.cachedData("Job"); !ok {
+		t.Error("the stored copy did not follow the new name")
+	}
+	if _, ok := a.cachedData("Work"); ok {
+		t.Error("the old name still has a copy")
+	}
+	// No column at all is a choice of its own.
+	a.setColumn("title", false)
+	for _, c := range tableColumns {
+		a.setColumn(c.Val, false)
+	}
+	if n := len(a.enabledColumns()); n != 0 {
+		t.Errorf("%d columns after removing them all", n)
+	}
+	// Deleting a state removes one of two identical states.
+	v, err := OpenDemo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := v.AllEntries()[0]
+	e.appendHistory(e.state())
+	e.appendHistory(e.state())
+	n := e.History
+	e.deleteState(e.states()[0])
+	if e.History != n-1 {
+		t.Errorf("history went from %d to %d, want one state less", n, e.History)
+	}
+}

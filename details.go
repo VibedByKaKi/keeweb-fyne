@@ -758,6 +758,9 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 	}
 	// Like in KeeWeb, a custom field takes several lines, and emptying it removes it.
 	box, start, valueRow := d.valueBox(e, f.Value, !f.Protected, f.Protected, shown, func(v string) {
+		if i >= len(e.Custom) || e.Custom[i].Key != f.Key {
+			return
+		}
 		if v == "" {
 			e.Custom = append(e.Custom[:i:i], e.Custom[i+1:]...)
 			later(func() { d.show(e) })
@@ -1005,7 +1008,7 @@ func (d *detailsView) otpField(e *Entry, key string) fyne.CanvasObject {
 	gen := d.otpGen
 	var tick func()
 	tick = func() {
-		if d.otpGen != gen || d.entry != e {
+		if d.otpGen != gen || d.entry != e || index() < 0 {
 			return
 		}
 		redraw()

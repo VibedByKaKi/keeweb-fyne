@@ -87,9 +87,15 @@ func (a *App) saveToWebDAV(v *Vault) {
 func (a *App) rememberRemote(name string, w WebDAV) {
 	var out []lastFile
 	out = append(out, lastFile{Name: name, URL: w.URL, User: w.User})
+	others := 0
 	for _, f := range a.last {
-		if f.URL != w.URL && len(out) < 5 {
+		if f.Cached {
 			out = append(out, f)
+			continue
+		}
+		if f.URL != w.URL && others < 4 {
+			out = append(out, f)
+			others++
 		}
 	}
 	a.last = out
@@ -99,7 +105,14 @@ func (a *App) rememberRemote(name string, w WebDAV) {
 // syncVault uploads the changes of a vault on a server, or pulls the newer copy when there are none.
 // The network runs in the background. The model is only touched on the interface thread.
 func (a *App) syncVault(v *Vault, done func(error)) {
-	if v.Remote == nil || v.syncing {
+	if v.Remote == nil {
+		return
+	}
+	if v.syncing {
+		// The caller waits for an answer, so it tries again when the sync that is running has finished.
+		if done != nil {
+			time.AfterFunc(400*time.Millisecond, func() { fyne.Do(func() { a.syncVault(v, done) }) })
+		}
 		return
 	}
 	v.syncing = true
@@ -149,6 +162,7 @@ func (a *App) syncVault(v *Vault, done func(error)) {
 			}()
 			return
 		}
+		gen := v.changeGen
 		data, err := v.Encode()
 		if err != nil {
 			finish(err)
@@ -180,7 +194,10 @@ func (a *App) syncVault(v *Vault, done func(error)) {
 					return
 				}
 				v.Rev, v.Created = newRev, false
-				v.saved()
+				// An edit made while the upload ran is not in it, so the file stays changed.
+				if v.changeGen == gen {
+					v.saved()
+				}
 				finish(nil)
 			})
 		}()

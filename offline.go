@@ -61,9 +61,17 @@ func (a *App) cacheVault(v *Vault) error {
 
 func (a *App) rememberCached(name string) {
 	out := []lastFile{{Name: name, Cached: true}}
+	others := 0
 	for _, f := range a.last {
-		if (f.Cached && f.Name == name) || len(out) >= maxLastFiles {
+		if f.Cached && f.Name == name {
 			continue
+		}
+		// The files that the app keeps are never dropped, because nothing else holds their data.
+		if !f.Cached {
+			if others >= maxLastFiles {
+				continue
+			}
+			others++
 		}
 		out = append(out, f)
 	}
@@ -276,4 +284,21 @@ func (a *App) confirmClose(v *Vault) {
 			}
 		}, a.win)
 	d.Show()
+}
+
+// renameStored moves what the app keeps for a file, its stored copy and its key file, to the new name of the file.
+func (a *App) renameStored(old, neu string) {
+	p := a.fa.Preferences()
+	for _, prefix := range []string{"cache:", "key:", "keyname:", "keypath:"} {
+		if v := p.String(prefix + old); v != "" {
+			p.SetString(prefix+neu, v)
+			p.RemoveValue(prefix + old)
+		}
+	}
+	for i, f := range a.last {
+		if f.Cached && f.Name == old {
+			a.last[i].Name = neu
+		}
+	}
+	a.saveLast()
 }

@@ -121,6 +121,8 @@ type Vault struct {
 	// syncErr is the error of the last sync with the server, shown in the footer.
 	syncErr  string
 	storeGen int
+	// changeGen counts the changes, to tell whether a save carried the latest one.
+	changeGen int
 	// SyncedAt is when the file was last synced with a server.
 	SyncedAt time.Time
 	// OnModified is called after every change, to save on every change when the user asked for it.
@@ -368,6 +370,7 @@ func (v *Vault) Tags() []string {
 
 func (v *Vault) setModified() {
 	v.Modified = true
+	v.changeGen++
 	if v.OnModified != nil {
 		v.OnModified()
 	}

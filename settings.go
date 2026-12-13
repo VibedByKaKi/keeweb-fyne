@@ -462,12 +462,17 @@ func settingsHeading(text string) fyne.CanvasObject {
 	return container.New(layout.NewCustomPaddedLayout(14, 6, 0, 0), l)
 }
 
+// textThenLink is a line of text that ends with a link, on one line, with the link at the height of the text.
+func textThenLink(text, linkText, raw string) fyne.CanvasObject {
+	return container.NewHBox(widget.NewLabel(text), container.New(layout.NewCustomPaddedLayout(4, 0, 0, 0), link(linkText, raw)))
+}
+
 // credit is a line of the About page: a linked name and what it is.
 func credit(name, raw, what string) fyne.CanvasObject {
 	d := widget.NewLabel(what)
 	d.Importance = widget.LowImportance
 	d.Wrapping = fyne.TextWrapWord
-	return container.NewBorder(nil, nil, link(name, raw), nil, d)
+	return container.NewBorder(nil, nil, container.New(layout.NewCustomPaddedLayout(4, 0, 0, 0), link(name, raw)), nil, d)
 }
 
 func (s *settingsView) about() fyne.CanvasObject {
@@ -500,7 +505,7 @@ func (s *settingsView) help() fyne.CanvasObject {
 		settingsHeading("File Format"),
 		container.NewVBox(wrapLabel("This is a port of KeePass-compatible apps built with Fyne. It understands files in KeePass format (kdbx). You can create such files (password databases) either in KeePass or in this app. The file format is 100% compatible and should be understood by both apps."), link("KeePass", "https://keepass.info")),
 		settingsHeading("Need some help?"),
-		container.NewHBox(wrapLabel("If something goes wrong, please"), link("open an issue on GitHub", "https://github.com/VibedByKaKi/keeweb-fyne/issues")),
+		textThenLink("If something goes wrong, please", "open an issue on GitHub", "https://github.com/VibedByKaKi/keeweb-fyne/issues"),
 		wrapLabel("App information:"),
 		info,
 		settingsHeading("Other platforms"),
@@ -548,7 +553,7 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 	default:
 		info = append(info, wrapLabel("This file is stored in the internal app storage."))
 		if isWeb() {
-			info = append(info, container.NewHBox(wrapLabel("Want to work seamlessly with local files?"), link("Download a desktop app", "https://github.com/VibedByKaKi/keeweb-fyne/releases/tag/latest")))
+			info = append(info, textThenLink("Want to work seamlessly with local files?", "Download a desktop app", "https://github.com/VibedByKaKi/keeweb-fyne/releases/tag/latest"))
 		}
 	}
 
@@ -618,17 +623,8 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 		match := confirm.Text == pass.Text
 		setVisible(confirmWarn, confirm.Text != "" && !match)
 		if match && pass.Text == "" {
-			// KeeWeb asks before it leaves a file with no password.
-			dialog.NewCustomConfirm("Empty password", "Yes", "No",
-				wrapLabel("Saving database with an empty password makes it completely unprotected. Do you really want to do it?"), func(ok bool) {
-					if ok {
-						v.Password = ""
-						v.setModified()
-						a.foot.refresh()
-					} else {
-						pass.SetText(v.Password)
-					}
-				}, a.win).Show()
+			// An empty password is only taken after Enter in the Confirm field and a question, like in KeeWeb, so that
+			// clearing the field to type a new password does not remove it.
 			return
 		}
 		if match {
@@ -642,6 +638,23 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 	}
 	pass.OnChanged = func(string) { applyPass() }
 	confirm.OnChanged = func(string) { applyPass() }
+	confirm.OnSubmitted = func(string) {
+		if pass.Text != "" || confirm.Text != "" || v.Password == "" {
+			return
+		}
+		dialog.NewCustomConfirm("Empty password", "Yes", "No",
+			wrapLabel("Saving database with an empty password makes it completely unprotected. Do you really want to do it?"), func(ok bool) {
+				if ok {
+					v.Password = ""
+					v.setModified()
+					a.foot.refresh()
+					confirmGroup.Hide()
+					passWarn.Hide()
+				} else {
+					pass.SetText(v.Password)
+				}
+			}, a.win).Show()
+	}
 
 	keyNames := []string{"Don't use a key file"}
 	if len(v.KeyFile) > 0 {
@@ -679,8 +692,11 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 		if t == "" || t == v.Name {
 			return
 		}
+		was := v.Name
 		v.Name = t
 		v.Root.Name = t
+		a.renameStored(was, t)
+		s.section = "file:" + t
 		v.setModified()
 		a.foot.refresh()
 		a.menu.refresh()
