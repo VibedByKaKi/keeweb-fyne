@@ -125,9 +125,9 @@ func (p *groupPanel) refresh() {
 	bold := func(s string) fyne.CanvasObject {
 		return widget.NewLabelWithStyle(s, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	}
-	form := container.NewVBox(bold("Name:"), name, search, bold("Icon:"), iconPart)
+	form := container.NewVBox(bold("Name:"), a.sixty(name), search, bold("Icon:"), iconPart)
 	if g.Parent == nil {
-		form = container.NewVBox(bold("Name:"), name, bold("Icon:"), iconPart)
+		form = container.NewVBox(bold("Name:"), a.sixty(name), bold("Icon:"), iconPart)
 	}
 	content := container.New(layout.NewCustomPaddedLayout(0, 12, 18, 18), container.NewVScroll(form))
 	var bottom fyne.CanvasObject = layout.NewSpacer()
@@ -201,7 +201,7 @@ func (p *groupPanel) refreshTag() {
 	title.SetStyle(fyne.TextStyle{Bold: true})
 	title.Natural = true
 	head := container.NewBorder(nil, nil, title, back, nil)
-	form := container.NewVBox(widget.NewLabelWithStyle("Name:", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}), name, rename)
+	form := container.NewVBox(widget.NewLabelWithStyle("Name:", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}), p.a.sixty(name), rename)
 	content := container.New(layout.NewCustomPaddedLayout(0, 12, 18, 18), container.NewVScroll(form))
 	del := newIconButton(theme.DeleteIcon(), func() { p.removeTag() })
 	del.W, del.H = 39, 42
