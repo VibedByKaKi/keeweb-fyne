@@ -543,3 +543,26 @@ func (s *secondaryArea) TappedSecondary(e *fyne.PointEvent) {
 		s.OnSecond(e.AbsolutePosition)
 	}
 }
+
+// shareLayout gives its child 60% of the width, like the .input-size-base of KeeWeb, and the whole width less 20 px on
+// a narrow window.
+type shareLayout struct{ a *App }
+
+func (l shareLayout) width(w float32) float32 {
+	if w < 900 {
+		return w - 20
+	}
+	return w * 0.6
+}
+
+func (l shareLayout) MinSize(objs []fyne.CanvasObject) fyne.Size { return objs[0].MinSize() }
+
+func (l shareLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(fyne.NewSize(fyne.Max(l.width(size.Width), objs[0].MinSize().Width), objs[0].MinSize().Height))
+}
+
+// sixty wraps a field of a settings page so that it is as wide as the inputs of KeeWeb.
+func (a *App) sixty(o fyne.CanvasObject) fyne.CanvasObject {
+	return container.New(shareLayout{a: a}, o)
+}

@@ -198,7 +198,7 @@ func (s *settingsView) general() fyne.CanvasObject {
 		return obj
 	}
 	// choice is a select over labeled values that stores the chosen value.
-	choice := func(labels []string, current int, changed func(int)) *widget.Select {
+	choice := func(labels []string, current int, changed func(int)) fyne.CanvasObject {
 		sel := widget.NewSelect(labels, nil)
 		if current >= 0 && current < len(labels) {
 			sel.Selected = labels[current]
@@ -210,7 +210,7 @@ func (s *settingsView) general() fyne.CanvasObject {
 				}
 			}
 		}
-		return sel
+		return a.sixty(sel)
 	}
 	indexOf := func(vals []int, v int) int {
 		for i, x := range vals {
@@ -340,7 +340,7 @@ func (s *settingsView) general() fyne.CanvasObject {
 
 	box := container.NewVBox(
 		section("Appearance", "appearance"),
-		bold("Language:"), language,
+		bold("Language:"), a.sixty(language),
 		bold("Theme:"), cards, auto,
 		bold("Font size:"), fontSize,
 		subgroups,
@@ -592,7 +592,7 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 	passWarn := warn("to change your password, please type it in the Confirm field")
 	confirm := newBlurPassword()
 	confirmWarn := warn("passwords don't match, please type it again")
-	confirmGroup := container.NewVBox(bold("Confirm Master password:"), confirm, confirmWarn)
+	confirmGroup := container.NewVBox(bold("Confirm Master password:"), a.sixty(confirm), confirmWarn)
 	confirmGroup.Hide()
 	applyPass := func() {
 		changed := pass.Text != v.Password
@@ -681,17 +681,17 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 
 	box.Add(settingsHeading("Settings"))
 	box.Add(bold("Master password:"))
-	box.Add(pass)
+	box.Add(a.sixty(pass))
 	box.Add(passWarn)
 	box.Add(confirmGroup)
 	box.Add(bold("Key file:"))
-	box.Add(keySel)
+	box.Add(a.sixty(keySel))
 	box.Add(pickKey)
 	box.Add(settingsHeading("Names"))
 	box.Add(bold("Name:"))
-	box.Add(nameEntry)
+	box.Add(a.sixty(nameEntry))
 	box.Add(bold("Default user:"))
-	box.Add(userEntry)
+	box.Add(a.sixty(userEntry))
 	box.Add(settingsHeading("History"))
 	box.Add(trash)
 	return box
