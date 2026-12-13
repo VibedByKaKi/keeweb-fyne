@@ -472,18 +472,38 @@ func (s *openScreen) openSelected() {
 				if !f.cached {
 					stored = s.a.storedFrom(origin)
 				}
-				switch {
-				case f.cached:
-					origin = ""
-				case stored != "" && !open(stored):
-					v.Name = stored
-					v.Root.Name = v.Name
-				case s.a.hasName(v.Name):
-					v.Name = s.a.freeName(v.Name)
-					v.Root.Name = v.Name
+				// finish keeps the file. With keepBoth, a stored copy of the same name stays and this file gets a number.
+				finish := func(keepBoth bool) {
+					switch {
+					case f.cached:
+						origin = ""
+					case stored != "" && !open(stored) && !keepBoth:
+						v.Name = stored
+						v.Root.Name = v.Name
+					case s.a.hasName(v.Name):
+						v.Name = s.a.freeName(v.Name)
+						v.Root.Name = v.Name
+						if keepBoth {
+							// The new copy has its own origin, so that opening the file again finds it and not the other.
+							origin += "#" + v.Name
+						}
+					}
+					s.a.cacheDataFrom(v.Name, origin, data)
+					s.a.rememberKey(v.Name, keyName, key, keyPath)
+					s.reset()
+					s.a.addVault(v)
 				}
-				s.a.cacheDataFrom(v.Name, origin, data)
-			default:
+				// A browser and a phone do not tell the folder, so a stored file of this name may be the same file or
+				// another one. The user decides.
+				if stored != "" && !open(stored) && !f.cached && f.path == "" {
+					dialog.NewCustomConfirm("File already stored", "Replace", "Keep both",
+						wrapLabel("A file named "+stored+" is already stored in the app. Replace it with this file, or keep both?"),
+						func(replace bool) { finish(!replace) }, s.a.win).Show()
+					return
+				}
+				finish(false)
+				return
+						default:
 				s.a.rememberFile(v.Name, f.path)
 			}
 			s.a.rememberKey(v.Name, keyName, key, keyPath)
