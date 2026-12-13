@@ -125,7 +125,11 @@ func (s *settingsView) refresh() {
 	ret.Natural = true
 	back := newTapRow(container.NewHBox(ret, widget.NewIcon(iconBackCircle)), func() { a.toggleSettings() })
 	back.Pad = fyne.NewSize(4, 2)
-	headRow := container.NewBorder(nil, nil, container.NewHBox(sized(32, 32, widget.NewIcon(icon)), head), back)
+	var headRow fyne.CanvasObject = container.NewBorder(nil, nil, container.NewHBox(sized(32, 32, widget.NewIcon(icon)), head), back)
+	if a.isMobile() {
+		// The button above the page does this on a phone, and a long title leaves no room for another one.
+		headRow = container.NewHBox(sized(32, 32, widget.NewIcon(icon)), head)
+	}
 	pageBox := container.NewVBox(container.New(layout.NewCustomPaddedLayout(10, 6, 0, 0), headRow), body)
 	s.scroll = container.NewVScroll(container.New(layout.NewCustomPaddedLayout(0, 18, 18, 18), pageBox))
 	page := fyne.CanvasObject(s.scroll)
