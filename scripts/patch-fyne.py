@@ -12,6 +12,8 @@ on the hidden EditText. This script makes all of them reach the focused entry li
 - Shift with a navigation key extends the selection of the entry
 - the cut, copy and paste key codes and the select all, cut, copy and paste actions of the hidden EditText act
   on the Fyne entry instead of on the hidden text
+
+It also makes the scale of the screen the real density of the device, so that sizes match those of a browser.
 """
 import os, shutil, subprocess, sys
 
@@ -363,6 +365,25 @@ func (d *driver) typeShortcut(canvas *canvas, r rune, name fyne.KeyName, mod key
 }
 
 func (d *driver) typeUpCanvas(""")
+
+# 5. Fyne rounds the density of an Android screen to 3 for 420 dpi, where the screen has 2.625 pixels per dp, so
+# everything is 14% larger than the same size in a browser. Use the real density, so that a size in the app is the
+# size in CSS pixels that KeeWeb has.
+edit("device_android.go", """	if currentDPI >= 600 {
+		return 4
+	} else if currentDPI >= 405 {
+		return 3
+	} else if currentDPI >= 270 {
+		return 2
+	} else if currentDPI >= 180 {
+		return 1.5
+	}
+	return 1
+}""", """	if s := currentDPI / 160; s > 1 {
+		return s
+	}
+	return 1
+}""")
 
 subprocess.check_call(["go", "mod", "edit", "-replace", "fyne.io/fyne/v2=./" + dest])
 print("patched", src, "->", dest)
