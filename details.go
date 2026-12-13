@@ -269,16 +269,20 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	}
 	del.W, del.H = 39, 42
 	att := container.NewHBox()
+	addAtt := newIconButton(iconClip, func() { d.addAttachment(e) })
+	// Like in KeeWeb the clip comes first, and then the attachments.
+	if len(e.Attach) > 0 {
+		att.Add(addAtt)
+	}
 	for i := range e.Attach {
 		i := i
 		att.Add(newTapRow(container.NewHBox(widget.NewIcon(theme.MailAttachmentIcon()), widget.NewLabel(e.Attach[i].Name)), func() { d.attachmentMenu(e, i) }))
 	}
-	addAtt := newIconButton(iconClip, func() { d.addAttachment(e) })
 	if len(e.Attach) == 0 {
 		// KeeWeb shows this hint only while the pointer is over the clip.
 		hint := muted("drop attachments here")
 		hint.Hide()
-		att.Objects = append([]fyne.CanvasObject{hint}, att.Objects...)
+		att.Add(hint)
 		addAtt.OnHover = func(h bool) {
 			if h {
 				hint.Show()
@@ -287,8 +291,8 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 			}
 			att.Refresh()
 		}
+		att.Add(addAtt)
 	}
-	att.Add(addAtt)
 	buttons := container.NewBorder(nil, nil, del, nil, container.NewHBox(layout.NewSpacer(), att))
 
 	top := container.NewVBox(back, container.New(layout.NewCustomPaddedLayout(0, 9, 0, 0), header))

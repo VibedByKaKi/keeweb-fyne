@@ -29,8 +29,9 @@ func newEntryRow(a *App) *entryRow {
 	r.app = a
 	r.bg = canvas.NewRectangle(color.Transparent)
 	r.bg.CornerRadius = theme.InputRadiusSize()
-	r.box = container.NewBorder(nil, nil, container.New(layout.NewCustomPaddedLayout(0, 0, 4, 0), sized(20, 20, r.icon)),
-		nil, container.New(layout.NewCustomPaddedLayout(6.3, 6.3, 4, 4), container.New(layout.NewCustomPaddedVBoxLayout(0), r.title, r.descr)))
+	// Like in KeeWeb the icon is on the line of the title, and the description starts under the icon.
+	first := container.NewBorder(nil, nil, container.New(layout.NewCustomPaddedLayout(0, 0, 4, 0), container.NewCenter(sized(15, 15, r.icon))), nil, r.title)
+	r.box = container.New(layout.NewCustomPaddedLayout(6.3, 6.3, 4, 4), container.New(layout.NewCustomPaddedVBoxLayout(0), first, r.descr))
 	r.ExtendBaseWidget(r)
 	return r
 }
@@ -45,8 +46,10 @@ type rowHeight struct{ a *App }
 
 func (l rowHeight) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	ms := objs[0].MinSize()
+	// The height does not follow the font, so a larger font on a phone does not make the list longer than in KeeWeb.
+	ms.Height = 48 * theme.TextSize() / 13
 	if l.a != nil && l.a.isMobile() {
-		ms.Height += 9
+		ms.Height = 57 * theme.TextSize() / 14
 	}
 	return ms
 }

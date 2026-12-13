@@ -41,6 +41,7 @@ type openScreen struct {
 	fake    *tapRow
 	pass    *blurEntry
 	enter   *iconButton
+	enterIn *iconButton
 	message *widget.Label
 	keyRow  *tapRow
 	keyText *widget.Label
@@ -149,12 +150,17 @@ func newOpenScreen(a *App) *openScreen {
 	s.pass.Hide()
 	s.enter = newIconButton(iconEnter, s.activate)
 	s.enter.W, s.enter.H = 50, 50
+	// On a phone the button sits inside the field, at its right end.
+	s.enterIn = newIconButton(iconEnter, s.activate)
+	s.enterIn.W, s.enterIn.H = 50, 50
 
 	inputStack := container.NewThemeOverride(container.NewStack(fakeBox, s.pass), bigText{})
 	// KeeWeb centers the field and puts the Enter button to the right of it, outside of its width. An empty box of
 	// the same width on the left keeps the field centered.
 	balance := container.New(deskOnly{a: a}, sized(50, 0, canvas.NewRectangle(color.Transparent)))
-	field := container.NewBorder(nil, nil, balance, s.enter, inputStack)
+	side := container.New(deskOnly{a: a}, s.enter)
+	inside := container.New(mobileOnly{a: a}, s.enterIn)
+	field := container.NewStack(container.NewBorder(nil, nil, balance, side, inputStack), container.NewBorder(nil, nil, nil, inside, nil))
 	s.message = widget.NewLabel("")
 	s.message.Importance = widget.DangerImportance
 	s.message.Alignment = fyne.TextAlignCenter
@@ -248,6 +254,11 @@ func (s *openScreen) refreshLast() {
 	}
 	s.lastBox.Refresh()
 	s.root.Refresh()
+}
+
+func (s *openScreen) setEnter(res fyne.Resource) {
+	s.enter.SetIcon(res)
+	s.enterIn.SetIcon(res)
 }
 
 // placeDemo shows the Demo icon in the first row, or under More after the demo was opened once.
@@ -347,7 +358,7 @@ func (s *openScreen) setFile(f *pendingFile) {
 
 func (s *openScreen) fail(msg string) {
 	s.busy = false
-	s.enter.SetIcon(iconEnter)
+	s.setEnter(iconEnter)
 	s.pass.Enable()
 	s.message.SetText(msg)
 	s.message.Show()
@@ -363,7 +374,7 @@ func (s *openScreen) openSelected() {
 	key, keyName := s.keyData, s.keyName
 	s.busy = true
 	s.pass.Disable()
-	s.enter.SetIcon(iconSpinner)
+	s.setEnter(iconSpinner)
 	s.message.Hide()
 	go func() {
 		data := f.data
@@ -388,7 +399,7 @@ func (s *openScreen) openSelected() {
 				return
 			}
 			s.busy = false
-			s.enter.SetIcon(iconEnter)
+			s.setEnter(iconEnter)
 			s.pass.Enable()
 			if f.web != nil {
 				s.a.rememberRemote(v.Name, *f.web)
