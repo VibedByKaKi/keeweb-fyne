@@ -1,6 +1,10 @@
 package main
 
-import "time"
+import (
+	"time"
+
+	"github.com/tobischo/gokeepasslib/v3"
+)
 
 // MoveEntry puts an entry into another group of its file. A group in the trash is a place like any other, so an entry
 // that is dropped there stays in the file and one that is dropped out of it is restored.
@@ -97,9 +101,11 @@ func MoveEntryToFile(e *Entry, g *Group) *Entry {
 	// lose those references.
 	c.raw = e.raw.Clone()
 	c.raw.UUID = c.uuid
+	c.raw.PreviousParentGroup, c.raw.CustomIconUUID = nil, gokeepasslib.UUID{}
 	for i := range c.raw.Histories {
 		for j := range c.raw.Histories[i].Entries {
 			c.raw.Histories[i].Entries[j].Binaries = nil
+			c.raw.Histories[i].Entries[j].UUID = c.uuid
 		}
 	}
 	c.History = e.History

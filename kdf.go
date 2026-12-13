@@ -135,7 +135,8 @@ func (v *Vault) Argon2() (iterations, memory, parallelism int) {
 	return int(k.Iterations), int(k.Memory / megabyte), int(k.Parallelism)
 }
 
-// SetArgon2 changes the Argon2 parameters. A value under 1, or a memory over the limit, is ignored.
+// SetArgon2 changes the Argon2 parameters. A value under 1, or a memory over the limit, is ignored. A memory of 0 is
+// accepted only when the file already has less than 1 MB.
 func (v *Vault) SetArgon2(iterations, memory, parallelism int) {
 	if !v.argon() || iterations < 1 || memory < 0 || memory > maxKdfMegabyte || parallelism < 1 || parallelism > 255 {
 		return
