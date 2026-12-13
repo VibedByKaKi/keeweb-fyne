@@ -1,10 +1,12 @@
 package main
 
 import (
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -17,6 +19,8 @@ type groupPanel struct {
 	root      *fyne.Container
 	g         *Group
 	showIcons bool
+	// tag is the tag that the page shows in place of a group.
+	tag string
 }
 
 func newGroupPanel(a *App) *groupPanel {
@@ -29,7 +33,7 @@ func newGroupPanel(a *App) *groupPanel {
 var groupIcons = allIconIDs()
 
 func (a *App) showGroupPanel(g *Group) {
-	a.group.g = g
+	a.group.g, a.group.tag = g, ""
 	a.panel = "group"
 	a.group.refresh()
 	a.menu.refresh()
@@ -44,6 +48,10 @@ func (p *groupPanel) close() {
 
 func (p *groupPanel) refresh() {
 	a, g := p.a, p.g
+	if p.tag != "" {
+		p.refreshTag()
+		return
+	}
 	if g == nil {
 		return
 	}
@@ -171,4 +179,104 @@ func allIconIDs() []int {
 		ids[i] = i
 	}
 	return ids
+}
+
+// showTagPanel opens the Tag page: the name of a tag, which can be changed, and a button that removes the tag.
+func (a *App) showTagPanel(tag string) {
+	a.group.g, a.group.tag = nil, tag
+	a.panel = "group"
+	a.group.refresh()
+	a.updateScreens()
+}
+
+func (p *groupPanel) refreshTag() {
+	tag := p.tag
+	back := newTapRow(container.NewHBox(widget.NewLabel("return to app"), widget.NewIcon(iconBackCircle)), p.close)
+	name := newBlurEntry()
+	name.SetText(tag)
+	rename := widget.NewButton("Rename", func() { p.renameTag(strings.TrimSpace(name.Text)) })
+	name.OnSubmitted = func(string) { p.renameTag(strings.TrimSpace(name.Text)) }
+	title := newCLabel("Tag", theme.ColorNameForeground)
+	title.SetSize(2.0)
+	title.SetStyle(fyne.TextStyle{Bold: true})
+	title.Natural = true
+	head := container.NewBorder(nil, nil, title, back, nil)
+	form := container.NewVBox(widget.NewLabelWithStyle("Name:", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}), name, rename)
+	content := container.New(layout.NewCustomPaddedLayout(0, 12, 18, 18), container.NewVScroll(form))
+	del := newIconButton(theme.DeleteIcon(), func() { p.removeTag() })
+	del.W, del.H = 39, 42
+	p.root.Objects = []fyne.CanvasObject{container.NewBorder(container.New(layout.NewCustomPaddedLayout(10, 10, 18, 18), head), container.New(layout.NewCustomPaddedLayout(0, 6, 18, 0), container.NewHBox(del)), nil, nil, content)}
+	p.root.Refresh()
+}
+
+// renameTag gives the tag a new name on every entry.
+func (p *groupPanel) renameTag(name string) {
+	a, old := p.a, p.tag
+	if name == "" || name == old {
+		return
+	}
+	if strings.ContainsAny(name, ",;:") {
+		dialog.NewInformation("Bad name", "Tag name cannot contain characters `,`, `;`, `:`. Please remove them.", a.win).Show()
+		return
+	}
+	for _, v := range a.vaults {
+		for _, t := range v.Tags() {
+			if t == name {
+				dialog.NewInformation("Tag already exists", "Tag with this name already exists. Please choose another name.", a.win).Show()
+				return
+			}
+		}
+	}
+	for _, v := range a.vaults {
+		changed := false
+		for _, e := range v.AllEntries() {
+			for i, t := range e.Tags {
+				if t == old {
+					e.pushHistory()
+					e.Tags[i] = name
+					changed = true
+				}
+			}
+		}
+		if changed {
+			v.setModified()
+		}
+	}
+	p.tag = name
+	a.filter = Filter{Kind: filterTag, Tag: name}
+	a.refreshAll()
+	p.refresh()
+}
+
+// removeTag takes the tag off every entry, after a question.
+func (p *groupPanel) removeTag() {
+	a, tag := p.a, p.tag
+	dialog.NewCustomConfirm("Remove tag from all entries?", "Yes", "No",
+		wrapLabel("This tag will be removed from all entries. There will be no easy way to put it back."), func(ok bool) {
+			if !ok {
+				return
+			}
+			for _, v := range a.vaults {
+				changed := false
+				for _, e := range v.AllEntries() {
+					var keep []string
+					for _, t := range e.Tags {
+						if t != tag {
+							keep = append(keep, t)
+						}
+					}
+					if len(keep) != len(e.Tags) {
+						e.pushHistory()
+						e.Tags = keep
+						changed = true
+					}
+				}
+				if changed {
+					v.setModified()
+				}
+			}
+			a.panel = ""
+			a.setFilter(Filter{Kind: filterAll})
+			a.refreshAll()
+		}, a.win).Show()
 }

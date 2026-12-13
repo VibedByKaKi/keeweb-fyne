@@ -68,7 +68,14 @@ func (m *menuView) refresh() {
 			}
 			seen[t] = true
 			t := t
-			tags.Add(inset(m.item(iconTag, t, f.Kind == filterTag && f.Tag == t, 0, func() { a.setFilter(Filter{Kind: filterTag, Tag: t}) })))
+			sel := f.Kind == filterTag && f.Tag == t
+			row := m.item(iconTag, t, sel, 0, func() { a.setFilter(Filter{Kind: filterTag, Tag: t}) })
+			if sel {
+				// The selected tag has a cog that opens its page, like a group has.
+				cog := newIconButton(theme.SettingsIcon(), func() { a.showTagPanel(t) })
+				row.content = container.NewBorder(nil, nil, nil, cog, row.content)
+			}
+			tags.Add(inset(row))
 		}
 	}
 	var tagBox fyne.CanvasObject

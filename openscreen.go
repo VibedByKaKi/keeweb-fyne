@@ -316,6 +316,13 @@ func (s *openScreen) pickFile() {
 }
 
 func (s *openScreen) pickKeyFile() {
+	// A click on the name of a key file that was chosen drops it, like in KeeWeb.
+	if len(s.keyData) > 0 {
+		s.keyData, s.keyName = nil, ""
+		s.keyText.SetText("key file")
+		s.keyRow.Refresh()
+		return
+	}
 	d := dialog.NewFileOpen(func(r fyne.URIReadCloser, err error) {
 		if err != nil || r == nil {
 			return

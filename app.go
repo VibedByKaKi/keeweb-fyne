@@ -488,7 +488,7 @@ func (l *paneLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 		o.Resize(fyne.NewSize(w, size.Height))
 	}
 	// The group page takes the place of the list and the details, and the menu stays, as it does in KeeWeb.
-	if l.a.panel == "group" && l.a.group.g != nil {
+	if l.a.panel == "group" && (l.a.group.g != nil || l.a.group.tag != "") {
 		setVisible(grp, true)
 		setVisible(list, false)
 		setVisible(sep2, false)
