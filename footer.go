@@ -61,12 +61,23 @@ func (f *footerView) refresh() {
 		nameLabel := newCLabel(name, theme.ColorNameForeground)
 		nameLabel.Natural = true
 		items := []fyne.CanvasObject{widget.NewIcon(icon), nameLabel}
+		if a.isMobile() {
+			// KeeWeb leaves the lock icon out of the file names on a phone.
+			items = []fyne.CanvasObject{nameLabel}
+		}
 		if v.syncing {
 			items = append(items, widget.NewIcon(iconSpinner))
-		} else if v.Modified {
-			items = append(items, widget.NewIcon(iconDot))
 		}
-		r := newTapRow(container.NewHBox(items...), nil)
+		// A small sign at the top right of the name: a blue one for a changed file, a red one after a failed sync.
+		var content fyne.CanvasObject = container.NewHBox(items...)
+		if !v.syncing && (v.Modified || v.syncErr != "") {
+			sign := canvas.NewCircle(theme.Color(theme.ColorNamePrimary))
+			if v.syncErr != "" {
+				sign.FillColor = theme.Color(theme.ColorNameError)
+			}
+			content = container.New(cornerLayout{}, content, sign)
+		}
+		r := newTapRow(content, nil)
 		r.OnTap = func() { f.fileMenu(v, r) }
 		r.MinHeight = footerHeight
 		r.Pad = fyne.NewSize(12, 0)
@@ -102,4 +113,19 @@ func openLabel(a *App) fyne.CanvasObject {
 	l := newCLabel("Open / New", theme.ColorNamePlaceHolder)
 	l.HideCut = true
 	return l
+}
+
+// cornerLayout puts a small sign at the top right of its content.
+type cornerLayout struct{}
+
+func (cornerLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	ms := objs[0].MinSize()
+	return fyne.NewSize(ms.Width+5, ms.Height)
+}
+
+func (cornerLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(fyne.NewSize(size.Width-5, size.Height))
+	objs[1].Resize(fyne.NewSize(6, 6))
+	objs[1].Move(fyne.NewPos(size.Width-6, 1))
 }

@@ -118,6 +118,8 @@ type Vault struct {
 	Rev      string
 	syncing  bool
 	syncGen  int
+	// syncErr is the error of the last sync with the server, shown in the footer.
+	syncErr  string
 	storeGen int
 	// SyncedAt is when the file was last synced with a server.
 	SyncedAt time.Time

@@ -107,7 +107,9 @@ func (a *App) syncVault(v *Vault, done func(error)) {
 	finish := func(err error) {
 		if err != nil {
 			logf("Sync of %s failed: %v", v.Name, err)
+			v.syncErr = err.Error()
 		} else {
+			v.syncErr = ""
 			logf("Synced %s", v.Name)
 			v.SyncedAt = time.Now()
 		}
