@@ -305,3 +305,30 @@ func TestReviewFixes(t *testing.T) {
 		t.Errorf("history went from %d to %d, want one state less", n, e.History)
 	}
 }
+
+func TestStoredFileOrigin(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	a.cacheDataFrom("Work", "/tmp/work.kdbx", []byte("one"))
+	if a.storedFrom("/tmp/work.kdbx") != "Work" || a.storedFrom("/tmp/other.kdbx") != "" || a.storedFrom("") != "" {
+		t.Error("the stored file is not found by where it came from")
+	}
+	// Storing it again from the same place keeps one entry that still knows its origin.
+	a.cacheData("Work", []byte("two"))
+	n := 0
+	for _, f := range a.last {
+		if f.Cached && f.Name == "Work" {
+			n++
+			if f.Origin != "/tmp/work.kdbx" {
+				t.Errorf("origin is %q after storing again", f.Origin)
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d entries for one file", n)
+	}
+	// A name that is not stored moves nothing.
+	a.renameStored("Missing", "Other")
+	if _, ok := a.cachedData("Other"); ok {
+		t.Error("renaming a file that is not stored made a copy")
+	}
+}

@@ -26,6 +26,8 @@ type lastFile struct {
 	User string `json:"user,omitempty"`
 	// Cached files are kept in the app storage, on a browser or a phone.
 	Cached bool `json:"cached,omitempty"`
+	// Origin is where a stored file came from, so that opening that file again replaces the stored copy.
+	Origin string `json:"origin,omitempty"`
 }
 
 // App holds the state shared by every view.

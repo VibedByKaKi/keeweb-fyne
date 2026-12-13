@@ -43,9 +43,22 @@ func (a *App) cachedData(name string) ([]byte, bool) {
 }
 
 // cacheData stores the bytes of a file and lists it on the open screen.
-func (a *App) cacheData(name string, data []byte) {
+func (a *App) cacheData(name string, data []byte) { a.cacheDataFrom(name, "", data) }
+
+// cacheDataFrom stores a file that came from origin, such as the path of the file that was picked.
+func (a *App) cacheDataFrom(name, origin string, data []byte) {
 	a.fa.Preferences().SetString(cacheKey(name), base64.StdEncoding.EncodeToString(data))
-	a.rememberCached(name)
+	a.rememberCached(name, origin)
+}
+
+// storedFrom is the name of the stored file that was made from origin, or "".
+func (a *App) storedFrom(origin string) string {
+	for _, f := range a.last {
+		if f.Cached && origin != "" && f.Origin == origin {
+			return f.Name
+		}
+	}
+	return ""
 }
 
 // cacheVault saves the current state of a vault in the app storage.
@@ -59,8 +72,14 @@ func (a *App) cacheVault(v *Vault) error {
 	return nil
 }
 
-func (a *App) rememberCached(name string) {
-	out := []lastFile{{Name: name, Cached: true}}
+func (a *App) rememberCached(name, origin string) {
+	entry := lastFile{Name: name, Cached: true, Origin: origin}
+	for _, f := range a.last {
+		if f.Cached && f.Name == name && origin == "" {
+			entry.Origin = f.Origin
+		}
+	}
+	out := []lastFile{entry}
 	others := 0
 	for _, f := range a.last {
 		if f.Cached && f.Name == name {
@@ -288,6 +307,9 @@ func (a *App) confirmClose(v *Vault) {
 
 // renameStored moves what the app keeps for a file, its stored copy and its key file, to the new name of the file.
 func (a *App) renameStored(old, neu string) {
+	if _, ok := a.cachedData(old); !ok {
+		return
+	}
 	p := a.fa.Preferences()
 	for _, prefix := range []string{"cache:", "key:", "keyname:", "keypath:"} {
 		if v := p.String(prefix + old); v != "" {

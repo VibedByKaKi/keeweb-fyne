@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/base64"
 	"fmt"
 	"image/color"
@@ -441,17 +440,27 @@ func (s *openScreen) openSelected() {
 			s.busy = false
 			s.setEnter(iconEnter)
 			s.pass.Enable()
-			if f.web != nil {
+			switch {
+			case f.web != nil:
 				s.a.rememberRemote(v.Name, *f.web)
-			} else {
-				s.a.rememberFile(v.Name, f.path)
-			}
-			if f.web == nil && s.a.offlineOn() {
-				// A file from the disk never replaces a different stored file of the same name.
-				if old, ok := s.a.cachedData(v.Name); ok && !f.cached && !bytes.Equal(old, data) {
-					v.Name = s.a.freeName(v.Name)
+			case s.a.offlineOn():
+				// The app keeps its own copy, which is listed on the open screen. Opening the same file again replaces
+				// that copy, and a different file with the same name gets a number.
+				origin := f.path
+				if origin == "" {
+					origin = f.name
 				}
-				s.a.cacheData(v.Name, data)
+				if f.cached {
+					origin = ""
+				} else if stored := s.a.storedFrom(origin); stored != "" {
+					v.Name = stored
+				} else if _, taken := s.a.cachedData(v.Name); taken {
+					v.Name = s.a.freeName(v.Name)
+					v.Root.Name = v.Name
+				}
+				s.a.cacheDataFrom(v.Name, origin, data)
+			default:
+				s.a.rememberFile(v.Name, f.path)
 			}
 			s.a.rememberKey(v.Name, keyName, key, keyPath)
 			s.reset()

@@ -111,7 +111,14 @@ func (a *App) syncVault(v *Vault, done func(error)) {
 	if v.syncing {
 		// The caller waits for an answer, so it tries again when the sync that is running has finished.
 		if done != nil {
-			time.AfterFunc(400*time.Millisecond, func() { fyne.Do(func() { a.syncVault(v, done) }) })
+			time.AfterFunc(400*time.Millisecond, func() {
+				fyne.Do(func() {
+					// A file that was closed meanwhile is not uploaded.
+					if a.hasVault(v) {
+						a.syncVault(v, done)
+					}
+				})
+			})
 		}
 		return
 	}
@@ -140,6 +147,7 @@ func (a *App) syncVault(v *Vault, done func(error)) {
 		}
 		remote, rev := *v.Remote, v.Rev
 		if !v.Modified && rev != "" {
+			pullGen := v.changeGen
 			go func() {
 				cur, err := remote.Stat()
 				var fresh *Vault
@@ -152,7 +160,8 @@ func (a *App) syncVault(v *Vault, done func(error)) {
 					}
 				}
 				fyne.Do(func() {
-					if err == nil && fresh != nil {
+					// An edit made while the copy was loading is kept, and the next sync uploads it.
+					if err == nil && fresh != nil && v.changeGen == pullGen {
 						v.replaceFrom(fresh)
 						v.Rev = newRev
 						a.rebind()

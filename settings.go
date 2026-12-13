@@ -652,6 +652,7 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 					passWarn.Hide()
 				} else {
 					pass.SetText(v.Password)
+					confirm.SetText("")
 				}
 			}, a.win).Show()
 	}
@@ -690,6 +691,10 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 	nameEntry.OnChanged = func(t string) {
 		t = strings.TrimSpace(t)
 		if t == "" || t == v.Name {
+			return
+		}
+		if t != v.Name && a.hasName(t) {
+			a.toast("A file with this name already exists")
 			return
 		}
 		was := v.Name
