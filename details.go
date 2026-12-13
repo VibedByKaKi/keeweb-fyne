@@ -35,6 +35,8 @@ type detailsView struct {
 	// reveal lists the empty fields that Hide empty fields shows for now, and pendingEdit is the field to edit next.
 	reveal      map[string]bool
 	pendingEdit string
+	// shownSecrets lists the protected fields that were revealed with the menu of the field.
+	shownSecrets map[string]bool
 	// markdownNext makes the next value box render its text as Markdown.
 	markdownNext bool
 }
@@ -99,6 +101,7 @@ func (d *detailsView) show(e *Entry) {
 	if e != d.entry {
 		d.pickingIcon = false
 		d.reveal = map[string]bool{}
+		d.shownSecrets = map[string]bool{}
 		d.pendingEdit = ""
 	}
 	d.entry = e
@@ -664,11 +667,16 @@ func currentValue(e *Entry, key, fallback string) string {
 }
 
 func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
-	shown := func() string { return strings.Repeat("•", len([]rune(e.Password))) }
+	shown := func() string {
+		if d.shownSecrets["Password"] {
+			return e.Password
+		}
+		return strings.Repeat("•", len([]rune(e.Password)))
+	}
 	gen := newIconButton(iconBolt, nil)
 	gen.Pad = 2
 	gen.Hide()
-	box, _, _ := d.valueBox(e, e.Password, false, true, shown, func(v string) {
+	box, _, valueRow := d.valueBox(e, e.Password, false, true, shown, func(v string) {
 		before := d.issueFor(e)
 		e.Password = v
 		if d.issueFor(e) != before {
@@ -692,7 +700,8 @@ func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
 			d.show(e)
 		})
 	}
-	return container.New(fieldLayout{}, d.label("Password", func() string { return e.Password }), container.NewBorder(nil, nil, nil, gen, box))
+	opts := d.optionsButton("Password", func() string { return e.Password }, true, valueRow)
+	return container.New(fieldLayout{}, d.label("Password", func() string { return e.Password }), container.NewBorder(nil, nil, nil, container.NewHBox(opts, gen), box))
 }
 
 func (d *detailsView) expiresField(e *Entry) fyne.CanvasObject {
@@ -733,13 +742,13 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 		if i >= len(e.Custom) || e.Custom[i].Key != f.Key {
 			return ""
 		}
-		if e.Custom[i].Protected {
+		if e.Custom[i].Protected && !d.shownSecrets[f.Key] {
 			return strings.Repeat("•", len([]rune(e.Custom[i].Value)))
 		}
 		return e.Custom[i].Value
 	}
 	// Like in KeeWeb, a custom field takes several lines, and emptying it removes it.
-	box, start, _ := d.valueBox(e, f.Value, !f.Protected, f.Protected, shown, func(v string) {
+	box, start, valueRow := d.valueBox(e, f.Value, !f.Protected, f.Protected, shown, func(v string) {
 		if v == "" {
 			e.Custom = append(e.Custom[:i:i], e.Custom[i+1:]...)
 			later(func() { d.show(e) })
@@ -751,12 +760,14 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 		d.pendingEdit = ""
 		later(start)
 	}
-	return container.New(fieldLayout{}, d.label(f.Key, func() string {
+	current := func() string {
 		if i >= len(e.Custom) {
 			return ""
 		}
 		return e.Custom[i].Value
-	}), box)
+	}
+	opts := d.optionsButton(f.Key, current, f.Protected, valueRow)
+	return container.New(fieldLayout{}, d.label(f.Key, current), container.NewBorder(nil, nil, nil, opts, box))
 }
 
 func (d *detailsView) addField(e *Entry) fyne.CanvasObject {

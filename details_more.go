@@ -228,3 +228,46 @@ func (a *App) normalizeTags(in []string) []string {
 	}
 	return out
 }
+
+// optionsButton is the chevron at the end of a field that opens its menu: Copy, and Reveal or Hide for a protected
+// value. It shows while the pointer is over the field, on a desktop, like in KeeWeb.
+func (d *detailsView) optionsButton(key string, value func() string, protected bool, row *tapRow) *iconButton {
+	b := newIconButton(theme.MenuDropDownIcon(), nil)
+	b.Pad = 2
+	b.Hide()
+	b.OnTap = func() {
+		rows := []popupRow{{Icon: widget.NewIcon(theme.ContentCopyIcon()), Text: "Copy", Action: func() { d.a.copyText(value(), key) }}}
+		if protected {
+			text, icon := "Reveal", fyne.Resource(theme.VisibilityIcon())
+			if d.shownSecrets[key] {
+				text, icon = "Hide", theme.VisibilityOffIcon()
+			}
+			rows = append(rows, popupRow{Icon: widget.NewIcon(icon), Text: text, Action: func() {
+				d.shownSecrets[key] = !d.shownSecrets[key]
+				d.show(d.entry)
+			}})
+		}
+		d.a.showDropdown(b, rows)
+	}
+	if row != nil && !d.a.isMobile() {
+		prev := row.OnHover
+		row.OnHover = func(in bool) {
+			if prev != nil {
+				prev(in)
+			}
+			if in {
+				b.Show()
+				return
+			}
+			// The pointer may be on its way to the chevron, so it stays for a moment.
+			time.AfterFunc(500*time.Millisecond, func() {
+				fyne.Do(func() {
+					if !b.hovered && !row.hovered {
+						b.Hide()
+					}
+				})
+			})
+		}
+	}
+	return b
+}
