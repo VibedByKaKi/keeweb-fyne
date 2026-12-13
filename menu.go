@@ -74,7 +74,7 @@ func (m *menuView) refresh() {
 	var tagBox fyne.CanvasObject
 	if len(seen) > 0 {
 		sc := container.NewVScroll(tags)
-		h := float32(len(seen)) * menuItemHeight
+		h := tags.MinSize().Height
 		if h > 216 {
 			h = 216
 		}

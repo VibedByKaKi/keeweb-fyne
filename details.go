@@ -224,7 +224,18 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	}
 	addAtt := newIconButton(iconClip, func() { d.addAttachment(e) })
 	if len(e.Attach) == 0 {
-		att.Add(muted("drop attachments here"))
+		// KeeWeb shows this hint only while the pointer is over the clip.
+		hint := muted("drop attachments here")
+		hint.Hide()
+		att.Objects = append([]fyne.CanvasObject{hint}, att.Objects...)
+		addAtt.OnHover = func(h bool) {
+			if h {
+				hint.Show()
+			} else {
+				hint.Hide()
+			}
+			att.Refresh()
+		}
 	}
 	att.Add(addAtt)
 	buttons := container.NewBorder(nil, nil, del, nil, container.NewHBox(layout.NewSpacer(), att))

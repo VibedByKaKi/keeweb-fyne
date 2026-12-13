@@ -107,7 +107,7 @@ func (a *App) build() fyne.CanvasObject {
 	a.toastLabel.Wrapping = fyne.TextWrapWord
 	a.toastCard = container.NewStack(canvas.NewRectangle(theme.Color(theme.ColorNameMenuBackground)), a.toastLabel)
 	a.toastCard.Hide()
-	return container.NewStack(a.bg, container.New(footerLayout{}, a.body, a.foot.root), container.New(toastLayout{a: a}, a.toastCard))
+	return container.NewStack(a.bg, container.New(footerLayout{a: a}, a.body, a.foot.root), container.New(toastLayout{a: a}, a.toastCard))
 }
 
 // refreshAll redraws every view from the current state.
@@ -170,7 +170,7 @@ func (l toastLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 		ms.Width = size.Width - 24
 	}
 	objs[0].Resize(ms)
-	objs[0].Move(fyne.NewPos((size.Width-ms.Width)/2, size.Height-footerHeightFor(size.Width, footerHeight)-ms.Height-14))
+	objs[0].Move(fyne.NewPos((size.Width-ms.Width)/2, size.Height-l.a.footerSpace(size.Width)-ms.Height-14))
 }
 
 func (a *App) copyText(text, what string) {
@@ -252,6 +252,7 @@ func (a *App) addVault(v *Vault) {
 		a.filter = Filter{Kind: filterGroup, Group: v.Root, Vault: v}
 	}
 	a.list.search.SetText("")
+	a.autoSelect()
 	a.refreshAll()
 }
 
@@ -447,10 +448,37 @@ func (a *App) setFilter(f Filter) {
 	a.showMenu = false
 	a.selected = nil
 	a.showDetails = false
+	a.autoSelect()
 	a.menu.refresh()
 	a.list.refresh()
-	a.det.show(nil)
+	a.det.show(a.selected)
 	a.main.Refresh()
+}
+
+// reselect drops a selection that the search hid and selects the first match instead, like KeeWeb.
+func (a *App) reselect() {
+	if a.selected != nil {
+		for _, e := range a.visibleEntries() {
+			if e == a.selected {
+				return
+			}
+		}
+		a.selected = nil
+		a.showDetails = false
+	}
+	a.autoSelect()
+	a.det.show(a.selected)
+}
+
+// autoSelect selects the first entry like KeeWeb does when the list changes. A phone shows the list first.
+func (a *App) autoSelect() {
+	if a.isMobile() || a.selected != nil {
+		return
+	}
+	if es := a.visibleEntries(); len(es) > 0 {
+		a.selected = es[0]
+		a.showDetails = true
+	}
 }
 
 // paneLayout places the menu, list and details like the KeeWeb flex layout, and switches to single pane below 620px.
@@ -559,7 +587,16 @@ func setVisible(o fyne.CanvasObject, v bool) {
 }
 
 // footerLayout puts the footer under the body with no gap, like the KeeWeb flex column.
-type footerLayout struct{}
+// KeeWeb hides the footer until a file is open.
+type footerLayout struct{ a *App }
+
+// footerSpace is the height the footer takes, which is none before a file is open.
+func (a *App) footerSpace(width float32) float32 {
+	if !a.hasVaults() {
+		return 0
+	}
+	return footerHeightFor(width, footerHeight)
+}
 
 // footerHeightFor is 47 px on a desktop and 55 px at phone width, as measured in KeeWeb.
 func footerHeightFor(width, min float32) float32 {
@@ -569,12 +606,22 @@ func footerHeightFor(width, min float32) float32 {
 	return min
 }
 
-func (footerLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+func (l footerLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	b, f := objs[0].MinSize(), objs[1].MinSize()
+	if !l.a.hasVaults() {
+		return b
+	}
 	return fyne.NewSize(max(b.Width, f.Width), b.Height+f.Height)
 }
 
-func (footerLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+func (l footerLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	if !l.a.hasVaults() {
+		setVisible(objs[1], false)
+		objs[0].Move(fyne.NewPos(0, 0))
+		objs[0].Resize(size)
+		return
+	}
+	setVisible(objs[1], true)
 	fh := footerHeightFor(size.Width, objs[1].MinSize().Height)
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(fyne.NewSize(size.Width, size.Height-fh))

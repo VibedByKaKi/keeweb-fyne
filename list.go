@@ -109,6 +109,7 @@ func newListView(a *App) *listView {
 		} else {
 			l.clear.Show()
 		}
+		a.reselect()
 		l.refresh()
 	}
 	l.clear = newIconButton(theme.CancelIcon(), func() { l.search.SetText("") })

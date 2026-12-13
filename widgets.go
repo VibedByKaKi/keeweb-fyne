@@ -152,6 +152,8 @@ type iconButton struct {
 	icon    *widget.Icon
 	OnTap   func()
 	hovered bool
+	// OnHover is called when the pointer enters or leaves the button.
+	OnHover func(bool)
 	Pad     float32
 	bg      *canvas.Rectangle
 	W, H    float32
@@ -186,11 +188,17 @@ func (b *iconButton) Tapped(*fyne.PointEvent) {
 func (b *iconButton) MouseIn(*desktop.MouseEvent) {
 	b.hovered = true
 	b.Refresh()
+	if b.OnHover != nil {
+		b.OnHover(true)
+	}
 }
 func (b *iconButton) MouseMoved(*desktop.MouseEvent) { markActive() }
 func (b *iconButton) MouseOut() {
 	b.hovered = false
 	b.Refresh()
+	if b.OnHover != nil {
+		b.OnHover(false)
+	}
 }
 func (b *iconButton) Cursor() desktop.Cursor { return desktop.PointerCursor }
 
