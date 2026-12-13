@@ -33,7 +33,7 @@ func newEntryRow(a *App) *entryRow {
 	r.bg.CornerRadius = theme.InputRadiusSize()
 	// Like in KeeWeb the icon is on the line of the title, and the description starts under the icon.
 	first := container.NewBorder(nil, nil, container.New(layout.NewCustomPaddedLayout(0, 0, 0, 4), container.NewCenter(sized(15, 15, r.icon))), nil, r.title)
-	r.box = container.New(layout.NewCustomPaddedLayout(6.3, 6.3, 12, 8), container.New(layout.NewCustomPaddedVBoxLayout(0), first, r.descr))
+	r.box = container.New(rowPad{a: a}, container.New(layout.NewCustomPaddedVBoxLayout(0), first, r.descr))
 	r.ExtendBaseWidget(r)
 	return r
 }
@@ -571,4 +571,25 @@ func (b bareInput) Size(s fyne.ThemeSizeName) float32 {
 		return 0
 	}
 	return b.cur().Size(s)
+}
+
+// rowPad pads the content of a row: 12 px from the left edge on a desktop, where the row has a margin of its own, and
+// 25 px on a phone, where the row is as wide as the screen.
+type rowPad struct{ a *App }
+
+func (l rowPad) left() float32 {
+	if l.a != nil && l.a.isMobile() {
+		return 25
+	}
+	return 12
+}
+
+func (l rowPad) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	ms := objs[0].MinSize()
+	return fyne.NewSize(ms.Width+l.left()+8, ms.Height+12.6)
+}
+
+func (l rowPad) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	objs[0].Move(fyne.NewPos(l.left(), 6.3))
+	objs[0].Resize(fyne.NewSize(size.Width-l.left()-8, size.Height-12.6))
 }
