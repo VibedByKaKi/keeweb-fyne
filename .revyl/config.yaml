@@ -1,0 +1,11 @@
+project:
+    id: 7afe1577-34e8-44f3-8275-cbef8463b017
+session:
+    idle_timeout_seconds: 1800
+build:
+    profiles:
+        preview:
+            web:
+                app_id: 567cdc80-231f-4fa4-8300-f0c16647db15
+            android:
+                app_id: e19312e3-f302-4d39-9294-660c8c70fd6a
