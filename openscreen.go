@@ -220,13 +220,21 @@ func (s *openScreen) refreshLast() {
 	for _, f := range s.a.last {
 		f := f
 		name := widget.NewLabel(f.Name)
-		del := newIconButton(theme.CancelIcon(), func() {
-			s.a.forgetFile(f.Path, f.URL)
-			s.refreshLast()
-		})
+		del := newIconButton(theme.CancelIcon(), func() { s.a.askForgetLast(f, s.refreshLast) })
 		row := newTapRow(container.NewBorder(nil, nil, widget.NewIcon(iconLock), del, name), func() {
 			if f.URL != "" {
 				s.a.openWebDAV(WebDAV{URL: f.URL, User: f.User})
+				return
+			}
+			if f.Cached {
+				data, ok := s.a.cachedData(f.Name)
+				if !ok {
+					s.a.showError("Error opening file", errString("The copy of "+f.Name+" in the app storage is gone."))
+					s.a.forgetLast(f)
+					s.refreshLast()
+					return
+				}
+				s.setFile(&pendingFile{name: f.Name + ".kdbx", data: data})
 				return
 			}
 			s.setFile(&pendingFile{name: f.Name, path: f.Path})
@@ -371,6 +379,9 @@ func (s *openScreen) openSelected() {
 				s.a.rememberRemote(v.Name, *f.web)
 			} else {
 				s.a.rememberFile(v.Name, f.path)
+			}
+			if f.web == nil && s.a.offlineOn() {
+				s.a.cacheData(v.Name, data)
 			}
 			s.reset()
 			s.a.addVault(v)

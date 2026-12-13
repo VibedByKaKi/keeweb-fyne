@@ -227,6 +227,7 @@ func (a *App) autoSync() {
 
 // changed is called when a file was edited. With "On every change" in Settings, a file on a server is uploaded soon after.
 func (a *App) changed(v *Vault) {
+	a.storeAfterChange(v)
 	if v.Remote == nil || a.fa.Preferences().Int("autoSaveInterval") != -1 {
 		return
 	}

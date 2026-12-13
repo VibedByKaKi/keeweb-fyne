@@ -23,6 +23,8 @@ type lastFile struct {
 	Path string `json:"path"`
 	URL  string `json:"url,omitempty"`
 	User string `json:"user,omitempty"`
+	// Cached files are kept in the app storage, on a browser or a phone.
+	Cached bool `json:"cached,omitempty"`
 }
 
 // App holds the state shared by every view.
@@ -247,17 +249,6 @@ func (a *App) rememberFile(name, path string) {
 	a.saveLast()
 }
 
-func (a *App) forgetFile(path, url string) {
-	var out []lastFile
-	for _, f := range a.last {
-		if f.Path != path || f.URL != url {
-			out = append(out, f)
-		}
-	}
-	a.last = out
-	a.saveLast()
-}
-
 func (a *App) saveLast() {
 	b, _ := json.Marshal(a.last)
 	a.fa.Preferences().SetString("lastFiles", string(b))
@@ -297,40 +288,6 @@ func (a *App) closeVault(v *Vault) {
 		a.filter = Filter{Kind: filterAll}
 	}
 	a.refreshAll()
-}
-
-// lock closes every vault, asking about unsaved changes first.
-func (a *App) lock() {
-	if !a.hasVaults() {
-		return
-	}
-	var modified []*Vault
-	for _, v := range a.vaults {
-		if v.Modified && !v.Demo {
-			modified = append(modified, v)
-		}
-	}
-	closeAll := func() {
-		a.vaults = nil
-		a.selected = nil
-		a.filter = Filter{Kind: filterAll}
-		a.query = ""
-		a.showDetails = false
-		a.panel = ""
-		a.openScreen.reset()
-		a.refreshAll()
-	}
-	if len(modified) == 0 {
-		closeAll()
-		return
-	}
-	d := dialog.NewCustomConfirm("Close without saving?", "Close", "Cancel",
-		widget.NewLabel("Your changes will be lost."), func(ok bool) {
-			if ok {
-				closeAll()
-			}
-		}, a.win)
-	d.Show()
 }
 
 func canWritePath() bool {

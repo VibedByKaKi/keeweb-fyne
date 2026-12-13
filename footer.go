@@ -98,15 +98,6 @@ func (f *footerView) fileMenu(v *Vault, anchor fyne.CanvasObject) {
 	f.a.openSettings("file:" + v.Name)
 }
 
-func (a *App) confirmClose(v *Vault) {
-	if !v.Modified || v.Demo {
-		a.closeVault(v)
-		return
-	}
-	d := newConfirm("Close without saving?", "Your changes will be lost.", "Close", func() { a.closeVault(v) }, a)
-	d.Show()
-}
-
 func openLabel(a *App) fyne.CanvasObject {
 	l := newCLabel("Open / New", theme.ColorNamePlaceHolder)
 	l.HideCut = true

@@ -100,3 +100,19 @@ func TestIconSet(t *testing.T) {
 		t.Errorf("new groups use the folder icon 48, got %d and %d", g.IconID, v.Root.IconID)
 	}
 }
+
+func TestAppStorageKeepsFiles(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	a.cacheData("Work", []byte("kdbx bytes"))
+	a.cacheData("Home", []byte("other"))
+	if got, ok := a.cachedData("Work"); !ok || string(got) != "kdbx bytes" {
+		t.Errorf("stored copy is %q, %v", got, ok)
+	}
+	if len(a.last) != 2 || a.last[0].Name != "Home" || !a.last[0].Cached {
+		t.Errorf("the open screen lists %v, want the last stored file first", a.last)
+	}
+	a.forgetLast(a.last[1])
+	if _, ok := a.cachedData("Work"); ok {
+		t.Error("deleting a listed file keeps its copy")
+	}
+}

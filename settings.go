@@ -264,10 +264,12 @@ func (s *settingsView) general() fyne.CanvasObject {
 		saveLabels = append(saveLabels, fmt.Sprintf("Every %d minute(s)", m))
 	}
 	autoSave := choice(saveLabels, indexOf(saveValues, prefs.Int("autoSaveInterval")), func(i int) { prefs.SetInt("autoSaveInterval", saveValues[i]) })
-	function := []fyne.CanvasObject{
-		section("Function", "function"),
-		bold("Automatically save and sync periodically:"), autoSave,
+	function := []fyne.CanvasObject{section("Function", "function")}
+	// A browser and a phone save in the app storage when they lock, so only the desktop app asks for this.
+	if canWritePath() {
+		function = append(function, check("Automatically save and sync on close", "autoSave", prefs.BoolWithFallback("autoSave", true), nil))
 	}
+	function = append(function, bold("Automatically save and sync periodically:"), autoSave)
 	// A browser or a phone cannot clear the clipboard later, so KeeWeb offers this only in the desktop app.
 	if !isWeb() && !fyne.CurrentDevice().IsMobile() {
 		clipValues := []int{0, 5, 10, 15, 60}
@@ -342,6 +344,9 @@ func (s *settingsView) general() fyne.CanvasObject {
 		box.Add(o)
 	}
 	box.Add(section("Storage", "storage"))
+	if !canWritePath() {
+		box.Add(check("Don't cache loaded files in offline storage", "disableOfflineStorage", prefs.Bool("disableOfflineStorage"), nil))
+	}
 	box.Add(webdav)
 	box.Add(section("Advanced", "advanced"))
 	box.Add(advancedLink)

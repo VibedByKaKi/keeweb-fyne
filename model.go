@@ -115,6 +115,7 @@ type Vault struct {
 	Rev      string
 	syncing  bool
 	syncGen  int
+	storeGen int
 	// SyncedAt is when the file was last synced with a server.
 	SyncedAt time.Time
 	// OnModified is called after every change, to save on every change when the user asked for it.
