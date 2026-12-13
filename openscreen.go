@@ -450,11 +450,27 @@ func (s *openScreen) openSelected() {
 				if origin == "" {
 					origin = f.name
 				}
-				if f.cached {
+				// Two files of one name from different folders have one origin on the web and on a phone, as the
+				// browser does not tell the folder.
+				open := func(name string) bool {
+					for _, x := range s.a.vaults {
+						if x.Name == name {
+							return true
+						}
+					}
+					return false
+				}
+				stored := ""
+				if !f.cached {
+					stored = s.a.storedFrom(origin)
+				}
+				switch {
+				case f.cached:
 					origin = ""
-				} else if stored := s.a.storedFrom(origin); stored != "" {
+				case stored != "" && !open(stored):
 					v.Name = stored
-				} else if _, taken := s.a.cachedData(v.Name); taken {
+					v.Root.Name = v.Name
+				case s.a.hasName(v.Name):
 					v.Name = s.a.freeName(v.Name)
 					v.Root.Name = v.Name
 				}

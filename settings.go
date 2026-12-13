@@ -693,8 +693,8 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 		if t == "" || t == v.Name {
 			return
 		}
-		if t != v.Name && a.hasName(t) {
-			a.toast("A file with this name already exists")
+		// A name that another file has is not taken, and the field keeps showing what was typed.
+		if a.hasName(t) {
 			return
 		}
 		was := v.Name

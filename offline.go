@@ -307,18 +307,19 @@ func (a *App) confirmClose(v *Vault) {
 
 // renameStored moves what the app keeps for a file, its stored copy and its key file, to the new name of the file.
 func (a *App) renameStored(old, neu string) {
-	if _, ok := a.cachedData(old); !ok {
-		return
-	}
 	p := a.fa.Preferences()
-	for _, prefix := range []string{"cache:", "key:", "keyname:", "keypath:"} {
+	prefixes := []string{"key:", "keyname:", "keypath:"}
+	if _, ok := a.cachedData(old); ok {
+		prefixes = append(prefixes, "cache:")
+	}
+	for _, prefix := range prefixes {
 		if v := p.String(prefix + old); v != "" {
 			p.SetString(prefix+neu, v)
 			p.RemoveValue(prefix + old)
 		}
 	}
 	for i, f := range a.last {
-		if f.Cached && f.Name == old {
+		if f.Name == old {
 			a.last[i].Name = neu
 		}
 	}
