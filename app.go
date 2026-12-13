@@ -435,8 +435,17 @@ func (a *App) setFilter(f Filter) {
 	}
 	a.filter = f
 	a.showMenu = false
+	// KeeWeb keeps the selected entry while the new list has it.
+	keep := a.selected
 	a.selected = nil
 	a.showDetails = false
+	if keep != nil && !a.isMobile() {
+		for _, e := range a.visibleEntries() {
+			if e == keep {
+				a.selected, a.showDetails = keep, true
+			}
+		}
+	}
 	a.autoSelect()
 	a.menu.refresh()
 	a.list.refresh()
