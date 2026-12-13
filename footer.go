@@ -110,6 +110,5 @@ func (a *App) confirmClose(v *Vault) {
 func openLabel(a *App) fyne.CanvasObject {
 	l := newCLabel("Open / New", theme.ColorNamePlaceHolder)
 	l.HideCut = true
-	l.Suppress = a.isMobile // KeeWeb shows only the plus on a phone
 	return l
 }
