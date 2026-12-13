@@ -19,6 +19,7 @@ const (
 	cipherAES      = "AES-256"
 	cipherChaCha   = "ChaCha20"
 	kdfArgon2      = "Argon2d"
+	kdfArgon2id    = "Argon2id"
 	kdfAESName     = "AES"
 	megabyte       = 1024 * 1024
 	maxKdfMegabyte = 4096
@@ -62,8 +63,14 @@ func (v *Vault) SetCipher(name string) {
 
 // Kdf is the name of the key derivation function of the file.
 func (v *Vault) Kdf() string {
-	if v.isV4() && bytes.Equal(v.db.Header.FileHeaders.KdfParameters.UUID, gokeepasslib.KdfArgon2) {
+	if !v.isV4() {
+		return kdfAESName
+	}
+	switch id := v.db.Header.FileHeaders.KdfParameters.UUID; {
+	case bytes.Equal(id, gokeepasslib.KdfArgon2):
 		return kdfArgon2
+	case bytes.Equal(id, gokeepasslib.KdfArgon2id):
+		return kdfArgon2id
 	}
 	return kdfAESName
 }
@@ -74,8 +81,11 @@ func (v *Vault) SetKdf(name string) {
 		return
 	}
 	k := v.db.Header.FileHeaders.KdfParameters
-	if name == kdfArgon2 {
+	if name != kdfAESName {
 		k.UUID = gokeepasslib.KdfArgon2
+		if name == kdfArgon2id {
+			k.UUID = gokeepasslib.KdfArgon2id
+		}
 		k.Rounds = 0
 		k.Iterations, k.Memory, k.Parallelism = 2, 64*megabyte, 2
 	} else {
@@ -86,6 +96,9 @@ func (v *Vault) SetKdf(name string) {
 	rand.Read(k.Salt[:])
 	v.setModified()
 }
+
+// argon tells whether the file derives its key with Argon2.
+func (v *Vault) argon() bool { return v.Kdf() == kdfArgon2 || v.Kdf() == kdfArgon2id }
 
 // Rounds are the transform rounds of the AES key derivation.
 func (v *Vault) Rounds() int {
@@ -116,7 +129,7 @@ func (v *Vault) Argon2() (iterations, memory, parallelism int) {
 
 // SetArgon2 changes the Argon2 parameters. A value under 1, or a memory over the limit, is ignored.
 func (v *Vault) SetArgon2(iterations, memory, parallelism int) {
-	if v.Kdf() != kdfArgon2 || iterations < 1 || memory < 1 || memory > maxKdfMegabyte || parallelism < 1 || parallelism > 255 {
+	if !v.argon() || iterations < 1 || memory < 1 || memory > maxKdfMegabyte || parallelism < 1 || parallelism > 255 {
 		return
 	}
 	i, m, p := v.Argon2()
@@ -164,10 +177,10 @@ func (s *settingsView) encryption(v *Vault) fyne.CanvasObject {
 		bold("Memory, MB:"), a.sixty(number(m, func(n int) { i, _, p := v.Argon2(); v.SetArgon2(i, n, p) })),
 		bold("Parallelism:"), a.sixty(number(p, func(n int) { i, m, _ := v.Argon2(); v.SetArgon2(i, m, n) })))
 	show := func() {
-		setVisible(argon, v.Kdf() == kdfArgon2)
+		setVisible(argon, v.argon())
 		setVisible(rounds, v.Kdf() == kdfAESName)
 	}
-	kdf := widget.NewSelect([]string{kdfArgon2, kdfAESName}, nil)
+	kdf := widget.NewSelect([]string{kdfArgon2, kdfArgon2id, kdfAESName}, nil)
 	kdf.Selected = v.Kdf()
 	kdf.OnChanged = func(c string) {
 		v.SetKdf(c)

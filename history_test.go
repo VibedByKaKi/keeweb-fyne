@@ -97,6 +97,11 @@ func TestEncryptionSettingsRoundTrip(t *testing.T) {
 	if b.Cipher() != cipherChaCha || b.Kdf() != kdfArgon2 || i != 3 || m != 8 || p != 2 {
 		t.Fatalf("got %s %s %d %d %d", b.Cipher(), b.Kdf(), i, m, p)
 	}
+	v.SetKdf(kdfArgon2id)
+	v.SetArgon2(2, 8, 1)
+	if b = reopen(); b.Kdf() != kdfArgon2id {
+		t.Fatalf("kdf %s, want Argon2id", b.Kdf())
+	}
 	v.SetCipher(cipherAES)
 	v.SetKdf(kdfAESName)
 	v.SetRounds(5000)
