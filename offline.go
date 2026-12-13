@@ -142,7 +142,7 @@ func (a *App) saveQuietly(v *Vault, done func(saved bool, err error)) {
 			err = os.WriteFile(v.Path, data, 0o600)
 		}
 		if err == nil {
-			v.Modified = false
+			v.saved()
 		}
 		done(err == nil, err)
 	case a.cacheable(v):

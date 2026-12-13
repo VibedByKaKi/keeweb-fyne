@@ -172,7 +172,8 @@ func (a *App) syncVault(v *Vault, done func(error)) {
 					finish(err)
 					return
 				}
-				v.Rev, v.Modified, v.Created = newRev, false, false
+				v.Rev, v.Created = newRev, false
+				v.saved()
 				finish(nil)
 			})
 		}()

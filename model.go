@@ -67,6 +67,9 @@ type Entry struct {
 	NewEntry bool
 	// IgnoreIssues hides the password warnings of this entry. KeeWeb keeps it in the custom data as IgnorePwIssues.
 	IgnoreIssues bool
+	// snap is the state when the entry was loaded or last saved, which history keeps when the entry is first changed.
+	snap       *entryState
+	histPushed bool
 }
 
 func (e *Entry) ID() string { return fmt.Sprintf("%x", e.uuid[:]) }
@@ -267,6 +270,7 @@ func (v *Vault) readEntry(raw gokeepasslib.Entry, g *Group) *Entry {
 			e.Custom = append(e.Custom, Field{Key: kv.Key, Value: kv.Value.Content, Protected: kv.Value.Protected.Bool})
 		}
 	}
+	e.captureState()
 	return e
 }
 

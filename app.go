@@ -313,7 +313,7 @@ func (a *App) save(v *Vault, saveAs bool) {
 			a.showError("Error saving file", err)
 			return
 		}
-		v.Modified = false
+		v.saved()
 		a.foot.refresh()
 		logf("Saved %s", v.Name)
 		a.toast("Saved " + v.Name)
@@ -338,7 +338,7 @@ func (a *App) save(v *Vault, saveAs bool) {
 			a.rememberFile(v.Name, v.Path)
 		}
 		v.Created = false
-		v.Modified = false
+		v.saved()
 		a.foot.refresh()
 		a.toast("Saved " + v.Name)
 	}, a.win)

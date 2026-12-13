@@ -114,6 +114,7 @@ func (d *detailsView) show(e *Entry) {
 }
 
 func (d *detailsView) touch(e *Entry) {
+	e.pushHistory()
 	e.Updated = time.Now()
 	e.Vault.setModified()
 	d.a.foot.refresh()
@@ -712,18 +713,48 @@ func mutedRight(text string) *clabel {
 	return l
 }
 
+// showHistory lists the saved states of an entry and lets the user revert to one or delete it, like KeeWeb.
 func (d *detailsView) showHistory(e *Entry) {
-	box := container.NewVBox()
-	for i := len(e.raw.Histories) - 1; i >= 0; i-- {
-		for _, h := range e.raw.Histories[i].Entries {
-			h := h
-			when := fmtTime(timeOf(h.Times.LastModificationTime))
-			box.Add(widget.NewLabel(fmt.Sprintf("%s  %s", when, h.GetTitle())))
+	a := d.a
+	var dlg *dialog.CustomDialog
+	box := container.NewVBox(muted("Click entry history timeline point to view state"))
+	for _, h := range e.states() {
+		h := h
+		when := fmtTime(timeOf(h.Times.LastModificationTime))
+		fields := []string{h.GetTitle()}
+		if u := h.GetContent("UserName"); u != "" {
+			fields = append(fields, u)
 		}
+		revert := widget.NewButton("Revert to state", func() {
+			dialog.NewCustomConfirm("Revert to this history state?", "Yes", "No", wrapLabel("Your current state will be saved to history."), func(ok bool) {
+				if !ok {
+					return
+				}
+				e.revertTo(h)
+				dlg.Hide()
+				a.foot.refresh()
+				a.list.refresh()
+				d.show(e)
+			}, a.win).Show()
+		})
+		del := widget.NewButton("Delete state", func() {
+			dialog.NewCustomConfirm("Delete this history state?", "Yes", "No", wrapLabel("You will not be able to restore it."), func(ok bool) {
+				if !ok {
+					return
+				}
+				e.deleteState(h)
+				dlg.Hide()
+				a.foot.refresh()
+				d.show(e)
+				d.showHistory(e)
+			}, a.win).Show()
+		})
+		box.Add(container.NewVBox(widget.NewLabelWithStyle(when, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}), wrapLabel(strings.Join(fields, " / ")), container.NewHBox(revert, del), widget.NewSeparator()))
 	}
 	sc := container.NewVScroll(box)
-	sc.SetMinSize(fyne.NewSize(320, 240))
-	dialog.NewCustom("History", "Close", sc, d.a.win).Show()
+	sc.SetMinSize(fyne.NewSize(fyne.Min(360, a.win.Canvas().Size().Width-60), fyne.Min(360, a.win.Canvas().Size().Height-200)))
+	dlg = dialog.NewCustom("History", "Close", sc, a.win)
+	dlg.Show()
 }
 
 func (d *detailsView) moveToTrash(e *Entry) {
