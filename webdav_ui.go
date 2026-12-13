@@ -54,7 +54,7 @@ func (a *App) openWebDAV(initial WebDAV) {
 			data, rev, err := w.Load()
 			fyne.Do(func() {
 				if err != nil {
-					a.showError("Error opening file", err)
+					a.showError("Error", errString("There was an error opening file\n"+err.Error()))
 					return
 				}
 				a.openScreen.setFile(&pendingFile{name: w.nameOf(), data: data, web: &w, rev: rev})
@@ -75,7 +75,7 @@ func (a *App) saveToWebDAV(v *Vault) {
 				if errors.Is(err, errRevConflict) {
 					err = errors.New("a file with this address exists already")
 				}
-				a.showError("Error saving file", err)
+				a.showError("Save error", errString("Error saving to file\n"+err.Error()))
 				return
 			}
 			a.rememberRemote(v.Name, w)

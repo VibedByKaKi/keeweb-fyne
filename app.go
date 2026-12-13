@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"runtime"
@@ -184,7 +185,12 @@ func (a *App) copyText(text, what string) {
 		return
 	}
 	a.fa.Clipboard().SetContent(text)
-	a.toast(what + " copied")
+	// KeeWeb says "Copied", with the seconds when the clipboard is cleared later.
+	msg := "Copied"
+	if secs := a.fa.Preferences().Int("clipboardSeconds"); secs > 0 && !isWeb() && !fyne.CurrentDevice().IsMobile() {
+		msg = fmt.Sprintf("Copied for %d seconds", secs)
+	}
+	a.toast(msg)
 	if what == "Password" && a.fa.Preferences().Bool("lockOnCopy") {
 		time.AfterFunc(300*time.Millisecond, func() { fyne.Do(a.lock) })
 	}
@@ -296,7 +302,7 @@ func (a *App) save(v *Vault, saveAs bool) {
 	if v.Remote != nil && !saveAs {
 		a.syncVault(v, func(err error) {
 			if err != nil {
-				a.showError("Error saving file", err)
+				a.showError("Save error", errString("Error saving to file\n"+err.Error()))
 				return
 			}
 			a.toast("Saved " + v.Name)
@@ -305,12 +311,12 @@ func (a *App) save(v *Vault, saveAs bool) {
 	}
 	data, err := v.Encode()
 	if err != nil {
-		a.showError("Error saving file", err)
+		a.showError("Save error", errString("Error saving to file\n"+err.Error()))
 		return
 	}
 	if v.Path != "" && !saveAs && canWritePath() {
 		if err := os.WriteFile(v.Path, data, 0o600); err != nil {
-			a.showError("Error saving file", err)
+			a.showError("Save error", errString("Error saving to file\n"+err.Error()))
 			return
 		}
 		v.saved()
@@ -322,7 +328,7 @@ func (a *App) save(v *Vault, saveAs bool) {
 	name := strings.TrimSuffix(v.Name, ".kdbx") + ".kdbx"
 	d := dialog.NewFileSave(func(w fyne.URIWriteCloser, err error) {
 		if err != nil {
-			a.showError("Error saving file", err)
+			a.showError("Save error", errString("Error saving to file\n"+err.Error()))
 			return
 		}
 		if w == nil {
@@ -330,7 +336,7 @@ func (a *App) save(v *Vault, saveAs bool) {
 		}
 		defer w.Close()
 		if _, err := w.Write(data); err != nil {
-			a.showError("Error saving file", err)
+			a.showError("Save error", errString("Error saving to file\n"+err.Error()))
 			return
 		}
 		if canWritePath() {

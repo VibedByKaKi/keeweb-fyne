@@ -44,11 +44,13 @@ type openScreen struct {
 	pass    *blurEntry
 	enter   *iconButton
 	enterIn *iconButton
-	message *widget.Label
-	keyRow  *tapRow
-	keyText *widget.Label
-	lastBox *fyne.Container
-	busy    bool
+	// errBorder is the red line around the password field after a wrong password.
+	errBorder *canvas.Rectangle
+	message   *widget.Label
+	keyRow    *tapRow
+	keyText   *widget.Label
+	lastBox   *fyne.Container
+	busy      bool
 }
 
 // openLayout stacks its children in a column, centered, a little above the middle like KeeWeb.
@@ -156,7 +158,16 @@ func newOpenScreen(a *App) *openScreen {
 	s.enterIn = newIconButton(iconEnter, s.activate)
 	s.enterIn.W, s.enterIn.H = 50, 50
 
-	inputStack := container.NewThemeOverride(container.NewStack(fakeBox, s.pass), bigText{})
+	s.errBorder = canvas.NewRectangle(color.Transparent)
+	s.errBorder.StrokeWidth = 2
+	s.errBorder.CornerRadius = theme.InputRadiusSize()
+	s.pass.OnChanged = func(string) {
+		if s.errBorder.StrokeColor != color.Transparent {
+			s.errBorder.StrokeColor = color.Transparent
+			s.errBorder.Refresh()
+		}
+	}
+	inputStack := container.NewThemeOverride(container.NewStack(fakeBox, s.pass, s.errBorder), bigText{})
 	// KeeWeb centers the field and puts the Enter button to the right of it, outside of its width. An empty box of
 	// the same width on the left keeps the field centered.
 	balance := container.New(deskOnly{a: a}, sized(50, 0, canvas.NewRectangle(color.Transparent)))
@@ -233,7 +244,11 @@ func (s *openScreen) refreshLast() {
 		f := f
 		name := widget.NewLabel(f.Name)
 		del := newIconButton(theme.CancelIcon(), func() { s.a.askForgetLast(f, s.refreshLast) })
-		row := newTapRow(container.NewBorder(nil, nil, widget.NewIcon(iconLock), del, name), func() {
+		icon := fyne.Resource(theme.DocumentIcon())
+		if f.URL != "" {
+			icon = iconServer
+		}
+		row := newTapRow(container.NewBorder(nil, nil, widget.NewIcon(icon), del, name), func() {
 			if f.URL != "" {
 				s.a.openWebDAV(WebDAV{URL: f.URL, User: f.User})
 				return
@@ -242,7 +257,7 @@ func (s *openScreen) refreshLast() {
 			if f.Cached {
 				data, ok := s.a.cachedData(f.Name)
 				if !ok {
-					s.a.showError("Error opening file", errString("The copy of "+f.Name+" in the app storage is gone."))
+					s.a.showError("Error", errString("There was an error opening file\n"+errString("The copy of "+f.Name+" in the app storage is gone.").Error()))
 					s.a.forgetLast(f)
 					s.refreshLast()
 					return
@@ -289,8 +304,8 @@ func (s *openScreen) toggleMore() {
 }
 
 func (s *openScreen) activate() {
+	// With no file chosen the Enter button does nothing, like in KeeWeb.
 	if s.file == nil {
-		s.pickFile()
 		return
 	}
 	s.openSelected()
@@ -299,7 +314,7 @@ func (s *openScreen) activate() {
 func (s *openScreen) pickFile() {
 	d := dialog.NewFileOpen(func(r fyne.URIReadCloser, err error) {
 		if err != nil {
-			s.a.showError("Error opening file", err)
+			s.a.showError("Error", errString("There was an error opening file\n"+err.Error()))
 			return
 		}
 		if r == nil {
@@ -308,7 +323,7 @@ func (s *openScreen) pickFile() {
 		pf := &pendingFile{name: r.URI().Name(), path: r.URI().Path()}
 		data, err := readAll(r)
 		if err != nil {
-			s.a.showError("Error opening file", err)
+			s.a.showError("Error", errString("There was an error opening file\n"+err.Error()))
 			return
 		}
 		pf.data = data
@@ -366,12 +381,23 @@ func (s *openScreen) setFile(f *pendingFile) {
 	s.a.win.Canvas().Focus(s.pass)
 }
 
+// fail ends an open that did not work. Like KeeWeb, a wrong password only turns the field red, and any other error is
+// an alert.
 func (s *openScreen) fail(msg string) {
 	s.busy = false
 	s.setEnter(iconEnter)
 	s.pass.Enable()
-	s.message.SetText(msg)
-	s.message.Show()
+	s.message.Hide()
+	if msg == "Invalid password or key file" {
+		s.errBorder.StrokeColor = theme.Color(theme.ColorNameError)
+		s.errBorder.Refresh()
+		s.a.win.Canvas().Focus(s.pass)
+		s.pass.TypedShortcut(&fyne.ShortcutSelectAll{})
+	} else if msg == "File not found" {
+		s.a.showError("Error", errString("File not found"))
+	} else {
+		s.a.showError("Error", errString("There was an error opening file\n"+msg))
+	}
 	s.root.Refresh()
 }
 

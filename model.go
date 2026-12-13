@@ -384,6 +384,14 @@ func (v *Vault) AddEntry(g *Group, tag string) *Entry {
 	return e
 }
 
+// Title is the name that the menu and the details show: the top group has the name of the file, like in KeeWeb.
+func (g *Group) Title() string {
+	if g.Parent == nil && g.Vault != nil && g.Vault.Name != "" {
+		return g.Vault.Name
+	}
+	return g.Name
+}
+
 // AddGroup creates a sub group of parent.
 func (v *Vault) AddGroup(parent *Group, name string) *Group {
 	raw := gokeepasslib.NewGroup()

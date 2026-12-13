@@ -59,7 +59,7 @@ func (p *groupPanel) refresh() {
 	back := newTapRow(container.NewHBox(widget.NewLabel("return to app"), widget.NewIcon(iconBackCircle)), p.close)
 
 	name := newBlurEntry()
-	name.SetText(g.Name)
+	name.SetText(g.Title())
 	name.OnChanged = func(s string) {
 		if g.Name == s {
 			return

@@ -329,7 +329,7 @@ func (s *settingsView) general() fyne.CanvasObject {
 	idle := choice(idleLabels, indexOf(idleChoices, prefs.IntWithFallback("idleMinutes", 15)), func(i int) { prefs.SetInt("idleMinutes", idleChoices[i]) })
 	lockItems := []fyne.CanvasObject{bold("If the app is inactive:"), idle}
 	if fyne.CurrentDevice().IsMobile() {
-		lockItems = append(lockItems, check("When the app is sent to the background", "lockOnMinimize", prefs.Bool("lockOnMinimize"), nil))
+		lockItems = append(lockItems, check("When the app is minimized", "lockOnMinimize", prefs.Bool("lockOnMinimize"), nil))
 	}
 	lockItems = append(lockItems, check("On password copy", "lockOnCopy", prefs.Bool("lockOnCopy"), nil))
 
@@ -765,7 +765,7 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 	box.Add(bold("Entry history"))
 	box.Add(a.sixty(histSel))
 	box.Add(lenBox)
-	box.Add(bold("History size, MB:"))
+	box.Add(bold("History size, total MB per file:"))
 	box.Add(a.sixty(sizeEntry))
 	return box
 }

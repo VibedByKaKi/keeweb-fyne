@@ -204,3 +204,27 @@ func (d *detailsView) contextMenu(e *Entry, pos fyne.Position) {
 	)
 	widget.ShowPopUpMenuAtPosition(menu, d.a.win.Canvas(), pos)
 }
+
+// normalizeTags drops the repeated tags and writes a tag the way the files already have it, like KeeWeb does.
+func (a *App) normalizeTags(in []string) []string {
+	known := map[string]string{}
+	for _, v := range a.vaults {
+		for _, t := range v.Tags() {
+			known[strings.ToLower(t)] = t
+		}
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, t := range in {
+		k := strings.ToLower(t)
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		if old, ok := known[k]; ok {
+			t = old
+		}
+		out = append(out, t)
+	}
+	return out
+}

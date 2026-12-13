@@ -228,7 +228,7 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 		rows(fields, d.textField(e, "Notes", e.Notes, true, false, func(v string) { e.Notes = v }, "Notes"))
 	}
 	if shows("Tags", len(e.Tags) > 0) {
-		rows(fields, d.textField(e, "Tags", strings.Join(e.Tags, ", "), false, false, func(v string) { e.Tags = splitTags(v) }, "Tags"))
+		rows(fields, d.textField(e, "Tags", strings.Join(e.Tags, ", "), false, false, func(v string) { e.Tags = d.a.normalizeTags(splitTags(v)) }, "Tags"))
 	}
 	if shows("Expires", e.Expires) {
 		rows(fields, d.expiresField(e))
@@ -251,7 +251,7 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	aside := container.New(layout.NewCustomPaddedVBoxLayout(gap))
 	for _, o := range []fyne.CanvasObject{
 		d.readOnly("File", e.Vault.Name),
-		d.readOnly("Group", e.Group.Name),
+		d.readOnly("Group", e.Group.Title()),
 		d.readOnly("Created", fmtTime(e.Created)),
 		d.readOnly("Updated", fmtTime(e.Updated)),
 		d.historyRow(e),
@@ -527,11 +527,14 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 				if e.URL == "" {
 					return "", 0
 				}
+				if !linkable(e.URL) {
+					return "", 0
+				}
 				return addScheme(e.URL), link.Pad.Width*2 + 6 + fyne.MeasureText(displayURL(e.URL), theme.TextSize(), fyne.TextStyle{}).Width
 			}
 			link.OnTapAt = func(pos fyne.Position) {
 				text := fyne.MeasureText(displayURL(e.URL), theme.TextSize(), fyne.TextStyle{}).Width
-				if e.URL != "" && pos.X <= link.Pad.Width+text {
+				if e.URL != "" && linkable(e.URL) && pos.X <= link.Pad.Width+text {
 					if u, err := url.Parse(addScheme(e.URL)); err == nil {
 						_ = d.a.fa.OpenURL(u)
 						return
@@ -547,16 +550,36 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 
 // displayURL drops the scheme, like the Website field of KeeWeb.
 func displayURL(u string) string {
-	for _, p := range []string{"https://", "http://"} {
-		if strings.HasPrefix(strings.ToLower(u), p) {
-			return u[len(p):]
-		}
+	if strings.HasPrefix(strings.ToLower(u), "https://") {
+		return u[len("https://"):]
 	}
 	return u
 }
 
+// urlScheme is the protocol of a website field: "" for a text with none, like "apple.com", which KeeWeb opens as
+// https, and the lower case protocol otherwise.
+func urlScheme(u string) (string, bool) {
+	p, err := url.Parse(u)
+	if err != nil {
+		// something like "example.com:8080": the part before the colon reads as a protocol that is not allowed
+		return "?", true
+	}
+	return strings.ToLower(p.Scheme), true
+}
+
+// linkable reports whether KeeWeb makes a link of the text: it has no protocol, or http, https, ftp, ftps or mailto.
+func linkable(u string) bool {
+	sch, _ := urlScheme(u)
+	switch sch {
+	case "", "http", "https", "ftp", "ftps", "mailto":
+		return true
+	}
+	return false
+}
+
+// addScheme puts https in front of an address that has no protocol.
 func addScheme(u string) string {
-	if !strings.Contains(u, "://") {
+	if sch, _ := urlScheme(u); sch == "" {
 		return "https://" + u
 	}
 	return u
@@ -711,6 +734,9 @@ func (d *detailsView) historyRow(e *Entry) fyne.CanvasObject {
 		text = "empty"
 	case 1:
 		text = "1 record"
+	}
+	if e.histPushed && e.History > 0 {
+		text += " (modified)"
 	}
 	var v fyne.CanvasObject
 	if e.History > 0 {

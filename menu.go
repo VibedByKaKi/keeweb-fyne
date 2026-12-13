@@ -126,7 +126,7 @@ func (m *menuView) addGroup(box *fyne.Container, g *Group, depth int) {
 	if g.IconID != 48 && g.IconID != 49 {
 		icon = entryIconRes(g.IconID, "")
 	}
-	row := m.item(icon, g.Name, sel, float32(depth)*12, func() {
+	row := m.item(icon, g.Title(), sel, float32(depth)*12, func() {
 		a.setFilter(Filter{Kind: filterGroup, Group: g, Vault: g.Vault})
 	})
 	row.OnDouble = func() {
