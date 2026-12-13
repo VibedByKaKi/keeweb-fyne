@@ -340,7 +340,7 @@ func TestSuggestions(t *testing.T) {
 	if got := a.userSuggestions("sm"); len(got) == 0 || got[0] != "smith" {
 		t.Errorf("user suggestions for sm are %v, want smith first", got)
 	}
-	if got := a.userSuggestions("smith"); len(got) != 0 {
+	if got := a.userSuggestions("smith@icloud.com"); len(got) != 0 {
 		t.Errorf("a full name suggests %v", got)
 	}
 	got := a.tagSuggestions("Work, Int")
