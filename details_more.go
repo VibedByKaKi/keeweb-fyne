@@ -233,7 +233,8 @@ func (a *App) normalizeTags(in []string) []string {
 // value. It shows while the pointer is over the field, on a desktop, like in KeeWeb.
 func (d *detailsView) optionsButton(key string, value func() string, protected bool, row *tapRow, extra ...func() []popupRow) *iconButton {
 	b := newIconButton(theme.MenuDropDownIcon(), nil)
-	b.Pad = 2
+	// It is no taller than a field, so that it does not move the fields below when it shows.
+	b.Pad, b.IconPx = 1, 16
 	b.Hide()
 	b.OnTap = func() {
 		rows := []popupRow{{Icon: widget.NewIcon(theme.ContentCopyIcon()), Text: "Copy", Action: func() { d.a.copyText(value(), key) }}}
