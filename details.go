@@ -215,9 +215,6 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 		}
 		box.Add(o)
 	}
-	if issue := d.issueFor(e); issue != "" {
-		fields.Add(d.issueBanner(e, issue))
-	}
 	hide := a.fa.Preferences().Bool("hideEmptyFields")
 	shows := func(name string, filled bool) bool { return !hide || filled || d.reveal[name] }
 	if shows("User", e.User != "") {
@@ -303,7 +300,12 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	if d.pickingIcon {
 		pane = d.iconGrid(e)
 	}
-	inner := container.NewBorder(top, buttons, nil, nil, pane)
+	// The password warning of KeeWeb is at the bottom, above the buttons.
+	var bottom fyne.CanvasObject = buttons
+	if issue := d.issueFor(e); issue != "" {
+		bottom = container.NewVBox(d.issueBanner(e, issue), buttons)
+	}
+	inner := container.NewBorder(top, bottom, nil, nil, pane)
 	pad := float32(18)
 	if a.isMobile() {
 		pad = 12

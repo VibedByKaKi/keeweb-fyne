@@ -109,6 +109,12 @@ func (e *Entry) appendHistory(s entryState) {
 	if limit > 0 && len(h.Entries) > limit {
 		h.Entries = h.Entries[len(h.Entries)-limit:]
 	}
+	// The size limit of the file counts the text of the fields.
+	if max := e.Vault.maxHistorySize(); max > 0 {
+		for len(h.Entries) > 1 && entriesSize(h.Entries) > max {
+			h.Entries = h.Entries[1:]
+		}
+	}
 	e.History = historyCount(e.raw)
 }
 
@@ -164,4 +170,32 @@ func (e *Entry) revertTo(h gokeepasslib.Entry) {
 	e.Expires, e.Expiry = h.Times.Expires.Bool, timeOf(h.Times.ExpiryTime)
 	e.Updated = time.Now()
 	e.Vault.setModified()
+}
+
+// maxHistorySize is the size in bytes that the history of an entry may take, or 0 for no limit.
+func (v *Vault) maxHistorySize() int {
+	if v.db.Content.Meta == nil || v.db.Content.Meta.HistoryMaxSize <= 0 {
+		return 0
+	}
+	return int(v.db.Content.Meta.HistoryMaxSize)
+}
+
+func entriesSize(list []gokeepasslib.Entry) int {
+	n := 0
+	for _, e := range list {
+		for _, kv := range e.Values {
+			n += len(kv.Key) + len(kv.Value.Content)
+		}
+	}
+	return n
+}
+
+// SetHistory sets how many states an entry keeps (0 for none, -1 for all of them) and how many megabytes they may take.
+func (v *Vault) SetHistory(items int, megabytes int) {
+	if v.db.Content.Meta == nil {
+		return
+	}
+	v.db.Content.Meta.HistoryMaxItems = int64(items)
+	v.db.Content.Meta.HistoryMaxSize = int64(megabytes) * 1024 * 1024
+	v.setModified()
 }

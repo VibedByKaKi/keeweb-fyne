@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -694,5 +695,71 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 	box.Add(a.sixty(userEntry))
 	box.Add(settingsHeading("History"))
 	box.Add(trash)
+	// The history settings of the file: how many states an entry keeps, and how much room they may take.
+	if v.db.Content.Meta == nil {
+		return box
+	}
+	items := int(v.db.Content.Meta.HistoryMaxItems)
+	megabytes := int(v.db.Content.Meta.HistoryMaxSize / (1024 * 1024))
+	histModes := []string{"Delete old history records automatically", "Don't save history", "Keep history records forever"}
+	histCur := 0
+	switch {
+	case items == 0:
+		histCur = 1
+	case items < 0:
+		histCur = 2
+	}
+	lenEntry := newBlurEntry()
+	if items > 0 {
+		lenEntry.SetText(strconv.Itoa(items))
+	}
+	sizeEntry := newBlurEntry()
+	sizeEntry.SetText(strconv.Itoa(megabytes))
+	lenBox := container.NewVBox(bold("History length, keep last records per entry:"), a.sixty(lenEntry))
+	setHistory := func(mode int) {
+		n := 10
+		if t, err := strconv.Atoi(strings.TrimSpace(lenEntry.Text)); err == nil && t > 0 {
+			n = t
+		}
+		mb, err := strconv.Atoi(strings.TrimSpace(sizeEntry.Text))
+		if err != nil || mb < 0 {
+			mb = megabytes
+		}
+		switch mode {
+		case 1:
+			n = 0
+		case 2:
+			n = -1
+		}
+		v.SetHistory(n, mb)
+		setVisible(lenBox, mode == 0)
+	}
+	histSel := widget.NewSelect(histModes, nil)
+	histSel.Selected = histModes[histCur]
+	histSel.OnChanged = func(c string) {
+		for i, m := range histModes {
+			if m == c {
+				setHistory(i)
+			}
+		}
+	}
+	lenEntry.OnChanged = func(string) { setHistory(0) }
+	sizeEntry.OnChanged = func(string) {
+		mode := 0
+		for i, m := range histModes {
+			if m == histSel.Selected {
+				mode = i
+			}
+		}
+		setHistory(mode)
+	}
+	if histCur != 0 {
+		lenBox.Hide()
+	}
+	box.Add(bold("Entry history"))
+	box.Add(a.sixty(histSel))
+	box.Add(lenBox)
+	box.Add(bold("History size, MB:"))
+	box.Add(a.sixty(sizeEntry))
 	return box
 }
