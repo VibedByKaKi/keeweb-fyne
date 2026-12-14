@@ -1,5 +1,6 @@
 //go:build android
 
+#include <android/log.h>
 #include <jni.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,15 +41,18 @@ static int bioLoad(JNIEnv *env, jobject activity) {
 	jclass c = (jclass)(*env)->CallObjectMethod(env, loader, loadClass, name);
 	if ((*env)->ExceptionCheck(env)) {
 		(*env)->ExceptionClear(env);
+		__android_log_print(ANDROID_LOG_WARN, "keeweb", "fingerprint: dev.kaki.keeweb.Bio is not in the app");
 		return 0;
 	}
 	jclass ref = (jclass)(*env)->NewGlobalRef(env, c);
 	JNINativeMethod m = {"done", "(J[BLjava/lang/String;)V", (void *)jniDone};
 	if ((*env)->RegisterNatives(env, ref, &m, 1) != 0) {
 		(*env)->ExceptionClear(env);
+		__android_log_print(ANDROID_LOG_WARN, "keeweb", "fingerprint: could not bind done()");
 		return 0;
 	}
 	bioClass = ref;
+	__android_log_print(ANDROID_LOG_INFO, "keeweb", "fingerprint: the Java side is loaded");
 	return 1;
 }
 
@@ -62,8 +66,10 @@ int bioAvailableC(uintptr_t jenv, uintptr_t jctx) {
 	jboolean r = (*env)->CallStaticBooleanMethod(env, bioClass, m, activity);
 	if ((*env)->ExceptionCheck(env)) {
 		(*env)->ExceptionClear(env);
+		__android_log_print(ANDROID_LOG_WARN, "keeweb", "fingerprint: available() threw");
 		return 0;
 	}
+	__android_log_print(ANDROID_LOG_INFO, "keeweb", "fingerprint: available() is %d", (int)r);
 	return r ? 1 : 0;
 }
 

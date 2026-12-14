@@ -3,6 +3,8 @@
 package main
 
 /*
+#cgo LDFLAGS: -llog
+
 #include <stdint.h>
 #include <stdlib.h>
 
