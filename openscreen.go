@@ -180,7 +180,10 @@ func newOpenScreen(a *App) *openScreen {
 	balance := container.New(deskOnly{a: a}, sized(50, 0, canvas.NewRectangle(color.Transparent)))
 	side := container.New(deskOnly{a: a}, s.enter)
 	inside := container.New(mobileOnly{a: a}, s.enterIn)
-	field := container.NewStack(container.NewBorder(nil, nil, balance, side, inputStack), container.NewBorder(nil, nil, nil, inside, nil))
+	// The reveal button of the field is at its right end, so the Enter button stays to the left of it and does not
+	// take the taps that are meant for the reveal button.
+	revealRoom := container.New(mobileOnly{a: a}, sized(44, 0, canvas.NewRectangle(color.Transparent)))
+	field := container.NewStack(container.NewBorder(nil, nil, balance, side, inputStack), container.NewBorder(nil, nil, nil, container.NewHBox(inside, revealRoom), nil))
 	s.message = widget.NewLabel("")
 	s.message.Importance = widget.DangerImportance
 	s.message.Alignment = fyne.TextAlignCenter

@@ -170,16 +170,22 @@ func CreateWindow(_, _ int, title string, monitor *Monitor, share *Window) (*Win
 		}
 		w.keys[key] = action
 		mods := toModifierKey(ke)
+		keyRunes := []rune(ke.Get("key").String())
+		// AltGr types a character, such as the euro sign on a French keyboard. Windows reports it as Ctrl and Alt
+		// together, which are not shortcut modifiers here.
+		altGr := ke.Call("getModifierState", "AltGraph").Bool() ||
+			(mods&ModControl != 0 && mods&ModAlt != 0 && len(keyRunes) == 1 && keyRunes[0] > 127)
+		if altGr {
+			mods &^= ModControl | ModAlt
+		}
 		if w.keyCallback != nil {
 			go w.keyCallback(w, key, -1, action, mods)
 		}
 
-		if w.charCallback != nil && mods < 2 {
-			keyStr := ke.Get("key").String()
-			if len(keyStr) == 1 {
-				keyRune := []rune(keyStr)
-				go w.charCallback(w, keyRune[0])
-			}
+		// A key that names one character, in any language, is typed text. The length is counted in characters,
+		// because a character such as the euro sign takes three bytes.
+		if w.charCallback != nil && mods < 2 && len(keyRunes) == 1 {
+			go w.charCallback(w, keyRunes[0])
 		}
 
 		ke.Call("preventDefault")
