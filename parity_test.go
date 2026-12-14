@@ -433,3 +433,22 @@ func TestMovingAnEntryToAnotherFile(t *testing.T) {
 		t.Error("a move inside one file went through the file move")
 	}
 }
+
+// Return to app on the Group page leaves nothing of the page on top of the list and the details.
+func TestReturnFromTheGroupPageHidesIt(t *testing.T) {
+	for _, width := range []float32{1280, 400} {
+		a := newTestApp(t, width, 800)
+		a.openScreen.openDemo()
+		a.showGroupPanel(a.vaults[0].Root.Groups[0])
+		if !a.group.root.Visible() || a.list.root.Visible() {
+			t.Fatalf("width %v: the group page does not replace the list", width)
+		}
+		a.group.close()
+		if a.group.root.Visible() {
+			t.Fatalf("width %v: the group page stays on top after Return to app", width)
+		}
+		if width > mobileWidth && (!a.list.root.Visible() || !a.det.root.Visible()) {
+			t.Fatalf("width %v: the list and details did not come back", width)
+		}
+	}
+}

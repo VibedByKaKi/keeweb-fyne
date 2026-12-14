@@ -576,8 +576,11 @@ func (l *paneLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 			lw = 200
 		}
 	}
+	// The group page stays hidden here, because it only shows in place of the list and the details.
 	for _, o := range objs {
-		setVisible(o, true)
+		if o != grp {
+			setVisible(o, true)
+		}
 	}
 	mw := l.a.menuW
 	place(menu, 0, mw)
