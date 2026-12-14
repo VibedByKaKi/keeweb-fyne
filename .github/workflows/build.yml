@@ -91,7 +91,15 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Install the fyne CLI
-        run: go install fyne.io/tools/cmd/fyne@latest
+        run: |
+          # The fingerprint prompt needs the USE_BIOMETRIC permission, which the manifest template of the fyne CLI lacks.
+          tools=$(go mod download -json fyne.io/tools@latest | python3 -c 'import json,sys; print(json.load(sys.stdin)["Dir"])')
+          cp -r "$tools" "$RUNNER_TEMP/fyne-tools"
+          chmod -R u+w "$RUNNER_TEMP/fyne-tools"
+          manifest="$RUNNER_TEMP/fyne-tools/cmd/fyne/internal/templates/data/AndroidManifest.xml"
+          sed -i 's#^\(\s*\)<uses-permission android:name="android.permission.INTERNET" />#&\n\1<uses-permission android:name="android.permission.USE_BIOMETRIC" />#' "$manifest"
+          grep -c USE_BIOMETRIC "$manifest"
+          (cd "$RUNNER_TEMP/fyne-tools" && go build -o "$(go env GOPATH)/bin/fyne" ./cmd/fyne)
       - name: Build
         run: |
           go mod download
@@ -102,6 +110,21 @@ jobs:
           # arm64 for phones and amd64 for the emulator. -w drops the DWARF debug information. Dropping the symbol table breaks the fyne CLI.
           GOFLAGS=-ldflags=-w fyne package -os android/arm64,android/amd64 -app-id dev.kaki.keeweb --name KeeWeb --icon icon.png --app-version "$VERSION" --app-build "${{ github.run_number }}"
           ls -l *.apk
+      - name: Add the fingerprint classes
+        run: |
+          # fyne package ships a fixed classes.dex, so the Java class of the fingerprint lock is compiled here and added
+          # as a second dex file.
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          platform=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)
+          mkdir -p bio/classes bio/dex
+          javac -source 8 -target 8 -Xlint:-options -cp "$platform/android.jar" -d bio/classes android/dev/kaki/keeweb/Bio.java
+          "$bt/d8" --lib "$platform/android.jar" --output bio/dex bio/classes/dev/kaki/keeweb/*.class
+          mv bio/dex/classes.dex bio/dex/classes2.dex
+          apk=$(ls *.apk | head -1)
+          (cd bio/dex && "$bt/aapt" add "$GITHUB_WORKSPACE/$apk" classes2.dex)
+          "$bt/zipalign" -p -f 4 "$apk" aligned.apk
+          mv aligned.apk "$apk"
+          unzip -l "$apk" | grep -E "classes2?\.dex|AndroidManifest"
       - name: Sign with the release key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -117,7 +140,11 @@ jobs:
               --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out keeweb.apk "$apk"
             "$apksigner" verify --print-certs keeweb.apk | head -3
           else
-            cp "$apk" keeweb.apk
+            # The APK was changed after fyne signed it, so it gets a new signature even without the release key.
+            apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -alias debug -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass android -keypass android -dname "CN=Debug"
+            "$apksigner" sign --ks "$RUNNER_TEMP/debug.keystore" --ks-pass pass:android --key-pass pass:android --out keeweb.apk "$apk"
           fi
           ls -l keeweb.apk
       - uses: actions/upload-artifact@v4
