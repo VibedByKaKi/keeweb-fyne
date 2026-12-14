@@ -9,6 +9,8 @@ import (
 type fakeBio struct {
 	keys   map[string]bool
 	reject error
+	// cancelOpen makes Open answer like a person who walks away from the prompt.
+	cancelOpen bool
 }
 
 func (f *fakeBio) Available() bool { return true }
@@ -21,6 +23,10 @@ func (f *fakeBio) Seal(alias string, secret []byte, done func([]byte, error)) {
 	done(append([]byte("x"), secret...), nil)
 }
 func (f *fakeBio) Open(alias string, blob []byte, done func([]byte, error)) {
+	if f.cancelOpen {
+		done(nil, errBioCancelled)
+		return
+	}
 	if !f.keys[alias] {
 		done(nil, errBioChanged)
 		return
@@ -89,9 +95,10 @@ func TestFingerprintRefusedAndChanged(t *testing.T) {
 }
 
 func TestOpenScreenOffersTheFingerprint(t *testing.T) {
-	withFakeBio(t)
+	f := withFakeBio(t)
 	a := newTestApp(t, 1280, 800)
 	a.enableBio("Work", "pw", nil, "", func(error) {})
+	f.cancelOpen = true
 	a.openScreen.setFile(&pendingFile{name: "Work.kdbx", data: []byte("not a database")})
 	if !a.openScreen.bioRow.Visible() {
 		t.Fatal("the fingerprint line is hidden for a file that has one")
