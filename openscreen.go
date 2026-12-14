@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"image/color"
 	"os"
@@ -55,6 +56,7 @@ type openScreen struct {
 	errBorder *canvas.Rectangle
 	message   *widget.Label
 	keyRow    *tapRow
+	bioRow    *tapRow
 	keyText   *widget.Label
 	lastBox   *fyne.Container
 	busy      bool
@@ -194,6 +196,8 @@ func newOpenScreen(a *App) *openScreen {
 	s.keyText = widget.NewLabel("key file")
 	s.keyRow = newTapRow(container.NewHBox(widget.NewIcon(iconKey), s.keyText), s.pickKeyFile)
 	s.keyRow.Hide()
+	s.bioRow = newTapRow(container.NewHBox(widget.NewLabel("Unlock with fingerprint")), s.fingerprint)
+	s.bioRow.Hide()
 
 	s.lastBox = container.NewVBox()
 
@@ -202,7 +206,7 @@ func newOpenScreen(a *App) *openScreen {
 	s.capsWarn.Importance = widget.LowImportance
 	s.capsWarn.Hide()
 	capsRow := sized(0, 35, container.NewBorder(nil, nil, nil, s.capsWarn, nil))
-	passArea := container.NewVBox(capsRow, field, s.message, container.NewCenter(s.keyRow), s.lastBox)
+	passArea := container.NewVBox(capsRow, field, s.message, container.NewCenter(s.keyRow), container.NewCenter(s.bioRow), s.lastBox)
 	s.root = container.New(openLayout{}, s.icons, s.lower, passArea)
 	s.refreshLast()
 	s.watchCaps()
@@ -249,6 +253,7 @@ func (s *openScreen) reset() {
 	s.pass.Hide()
 	s.fake.Show()
 	s.keyRow.Hide()
+	s.bioRow.Hide()
 	s.message.Hide()
 	s.refreshLast()
 }
@@ -392,8 +397,46 @@ func (s *openScreen) setFile(f *pendingFile) {
 	s.pass.SetText("")
 	s.pass.SetPlaceHolder("Password for " + strings.TrimSuffix(f.name, filepath.Ext(f.name)))
 	s.keyRow.Show()
+	withBio := s.a.bioEnabled(bioName(f))
+	setVisible(s.bioRow, withBio)
 	s.root.Refresh()
 	s.a.win.Canvas().Focus(s.pass)
+	if withBio {
+		s.fingerprint()
+	}
+}
+
+// fingerprint fills in the password and the key file of the chosen file after a fingerprint, and opens it.
+func (s *openScreen) fingerprint() {
+	if s.file == nil || s.busy {
+		return
+	}
+	f := s.file
+	s.a.unlockBio(bioName(f), func(sec bioSecret, err error) {
+		if s.file != f || s.busy {
+			return
+		}
+		switch {
+		case err == nil:
+			s.pass.SetText(sec.Password)
+			if len(sec.Key) > 0 {
+				s.keyData, s.keyName, s.keyPath = sec.Key, sec.KeyName, ""
+				s.keyText.SetText(sec.KeyName)
+				s.keyRow.Refresh()
+			}
+			s.openSelected()
+		case errors.Is(err, errBioCancelled):
+		case errors.Is(err, errBioChanged):
+			setVisible(s.bioRow, false)
+			s.message.SetText("The fingerprints of this device changed. Type the password again.")
+			s.message.Show()
+			s.root.Refresh()
+		default:
+			s.message.SetText("The fingerprint did not work: " + err.Error())
+			s.message.Show()
+			s.root.Refresh()
+		}
+	})
 }
 
 // fail ends an open that did not work. Like KeeWeb, a wrong password only turns the field red, and any other error is

@@ -111,6 +111,7 @@ func (a *App) forgetLast(f lastFile) {
 	if f.Cached {
 		a.fa.Preferences().RemoveValue(cacheKey(f.Name))
 	}
+	a.disableBio(f.Name)
 }
 
 // askForgetLast removes a listed file. A file that only the app holds needs a confirmation, like in KeeWeb.
@@ -308,7 +309,7 @@ func (a *App) confirmClose(v *Vault) {
 // renameStored moves what the app keeps for a file, its stored copy and its key file, to the new name of the file.
 func (a *App) renameStored(old, neu string) {
 	p := a.fa.Preferences()
-	prefixes := []string{"key:", "keyname:", "keypath:"}
+	prefixes := []string{"key:", "keyname:", "keypath:", "bio:"}
 	if _, ok := a.cachedData(old); ok {
 		prefixes = append(prefixes, "cache:")
 	}

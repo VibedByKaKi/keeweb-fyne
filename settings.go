@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"image/color"
 	"runtime"
@@ -625,6 +626,18 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 		box.Add(wrapLabel("Last sync: " + last))
 	}
 
+	// What the fingerprint keeps is the old password and key file, so a change of either turns it off.
+	var bioCheck *widget.Check
+	credsChanged := func() {
+		if a.bioAlias(v.Name) == "" {
+			return
+		}
+		a.disableBio(v.Name)
+		if bioCheck != nil {
+			bioCheck.SetChecked(false)
+		}
+	}
+
 	pass := newBlurPassword()
 	pass.SetText(v.Password)
 	passWarn := warn("to change your password, please type it in the Confirm field")
@@ -650,6 +663,7 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 		}
 		if match {
 			v.Password = pass.Text
+			credsChanged()
 			v.setModified()
 			a.foot.refresh()
 			confirm.SetText("")
@@ -675,6 +689,7 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 			wrapLabel("Saving database with an empty password makes it completely unprotected. Do you really want to do it?"), func(ok bool) {
 				if ok {
 					v.Password = ""
+					credsChanged()
 					v.setModified()
 					a.foot.refresh()
 					confirmGroup.Hide()
@@ -693,6 +708,7 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 	keySel := widget.NewSelect(keyNames, func(c string) {
 		if c == keyNames[0] && len(v.KeyFile) > 0 {
 			v.KeyFile, v.KeyName = nil, ""
+			credsChanged()
 			v.setModified()
 			s.refresh()
 		}
@@ -710,6 +726,7 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 				return
 			}
 			v.KeyFile, v.KeyName = data, name
+			credsChanged()
 			v.setModified()
 			s.refresh()
 		}, a.win).Show()
@@ -750,6 +767,25 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 	box.Add(bold("Key file:"))
 	box.Add(a.sixty(keySel))
 	box.Add(pickKey)
+	if a.bioAvailable() && !v.Demo {
+		var bioBox fyne.CanvasObject
+		bioBox, bioCheck = wrapCheck("Unlock with fingerprint", a.bioAlias(v.Name) != "", func(on bool) {
+			if !on {
+				a.disableBio(v.Name)
+				return
+			}
+			a.enableBio(v.Name, v.Password, v.KeyFile, v.KeyName, func(err error) {
+				if err == nil {
+					return
+				}
+				bioCheck.SetChecked(false)
+				if !errors.Is(err, errBioCancelled) {
+					a.showError("Fingerprint", err)
+				}
+			})
+		})
+		box.Add(bioBox)
+	}
 	box.Add(settingsHeading("Names"))
 	box.Add(bold("Name:"))
 	box.Add(a.sixty(nameEntry))
