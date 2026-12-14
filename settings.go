@@ -658,6 +658,14 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 		}
 	}
 	pass.OnChanged = func(string) { applyPass() }
+	// Enter in the master password moves to the confirmation, which is there only for a new password.
+	pass.OnSubmitted = func(string) {
+		if confirmGroup.Visible() {
+			a.win.Canvas().Focus(confirm)
+		} else {
+			a.win.Canvas().Unfocus()
+		}
+	}
 	confirm.OnChanged = func(string) { applyPass() }
 	confirm.OnSubmitted = func(string) {
 		if pass.Text != "" || confirm.Text != "" || v.Password == "" {
@@ -730,6 +738,7 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 	userEntry := newBlurEntry()
 	userEntry.SetText(v.DefaultUser())
 	userEntry.OnChanged = v.SetDefaultUser
+	a.blurOnEnter(nameEntry, userEntry)
 
 	trash, _ := wrapCheck("Enable trash", v.TrashEnabled(), v.SetTrashEnabled)
 
@@ -770,6 +779,7 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 	}
 	sizeEntry := newBlurEntry()
 	sizeEntry.SetText(strconv.Itoa(megabytes))
+	a.blurOnEnter(lenEntry, sizeEntry)
 	lenBox := container.NewVBox(bold("History length, keep last records per entry:"), a.sixty(lenEntry))
 	setHistory := func(mode int) {
 		n := 10

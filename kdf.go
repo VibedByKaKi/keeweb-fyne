@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -174,9 +175,11 @@ func (s *settingsView) encryption(v *Vault) fyne.CanvasObject {
 		e.OnChanged = func(t string) {
 			if n, err := strconv.Atoi(strings.TrimSpace(t)); err == nil {
 				set(n)
+				a.rememberKdf(v)
 				a.foot.refresh()
 			}
 		}
+		a.blurOnEnter(e)
 		return e
 	}
 	box := container.NewVBox(bold("File format:"), widget.NewLabel(v.formatLabel()))
@@ -196,6 +199,7 @@ func (s *settingsView) encryption(v *Vault) fyne.CanvasObject {
 	cipher.OnChanged = func(c string) {
 		v.SetCipher(c)
 		cipher.Selected = v.Cipher()
+		a.rememberKdf(v)
 		a.foot.refresh()
 	}
 
@@ -213,6 +217,7 @@ func (s *settingsView) encryption(v *Vault) fyne.CanvasObject {
 	kdf.Selected = v.Kdf()
 	kdf.OnChanged = func(c string) {
 		v.SetKdf(c)
+		a.rememberKdf(v)
 		a.foot.refresh()
 		s.refresh()
 	}
@@ -224,4 +229,58 @@ func (s *settingsView) encryption(v *Vault) fyne.CanvasObject {
 	box.Add(argon)
 	box.Add(rounds)
 	return box
+}
+
+// kdfSettings are the encryption settings of a file that new files start with.
+type kdfSettings struct {
+	Cipher      string
+	Kdf         string
+	Rounds      int
+	Iterations  int
+	MemoryMB    int
+	Parallelism int
+}
+
+const newFileKdfPref = "newFileKdf"
+
+// kdfSettings reads the encryption settings of a KDBX 4 file.
+func (v *Vault) kdfSettings() kdfSettings {
+	i, m, p := v.Argon2()
+	return kdfSettings{Cipher: v.Cipher(), Kdf: v.Kdf(), Rounds: v.Rounds(), Iterations: i, MemoryMB: m, Parallelism: p}
+}
+
+// applyKdf gives a KDBX 4 file the encryption settings. A file that is not KDBX 4, and a value that the file refuses,
+// stay as they are.
+func (v *Vault) applyKdf(k kdfSettings) {
+	if !v.isV4() {
+		return
+	}
+	modified := v.Modified
+	v.SetCipher(k.Cipher)
+	v.SetKdf(k.Kdf)
+	if v.argon() {
+		v.SetArgon2(k.Iterations, k.MemoryMB, k.Parallelism)
+	} else {
+		v.SetRounds(k.Rounds)
+	}
+	v.Modified = modified
+}
+
+// rememberKdf keeps the encryption settings of a file for the files that are created next, because KeeWeb users pick
+// them once and expect them to stay.
+func (a *App) rememberKdf(v *Vault) {
+	if !v.isV4() {
+		return
+	}
+	if b, err := json.Marshal(v.kdfSettings()); err == nil {
+		a.fa.Preferences().SetString(newFileKdfPref, string(b))
+	}
+}
+
+// newFileKdf gives a new file the settings that were remembered.
+func (a *App) newFileKdf(v *Vault) {
+	var k kdfSettings
+	if json.Unmarshal([]byte(a.fa.Preferences().String(newFileKdfPref)), &k) == nil && k.Cipher != "" {
+		v.applyKdf(k)
+	}
 }

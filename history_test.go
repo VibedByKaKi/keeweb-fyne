@@ -144,3 +144,30 @@ func TestUnknownCipherIsNotAES(t *testing.T) {
 		t.Fatalf("cipher %s after converting", v.Cipher())
 	}
 }
+
+// The encryption settings chosen for a file are what the next new file starts with.
+func TestNewFilesKeepTheLastEncryptionSettings(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	v := NewVault("A")
+	v.SetCipher(cipherAES)
+	v.SetKdf(kdfAESName)
+	v.SetRounds(777)
+	a.rememberKdf(v)
+	w := NewVault("B")
+	if w.Kdf() == kdfAESName {
+		t.Fatal("the new file already uses AES key derivation")
+	}
+	a.newFileKdf(w)
+	if w.Cipher() != cipherAES || w.Kdf() != kdfAESName || w.Rounds() != 777 {
+		t.Fatalf("new file has %s %s %d", w.Cipher(), w.Kdf(), w.Rounds())
+	}
+	v.SetKdf(kdfArgon2id)
+	v.SetArgon2(5, 16, 3)
+	a.rememberKdf(v)
+	x := NewVault("C")
+	a.newFileKdf(x)
+	i, m, p := x.Argon2()
+	if x.Kdf() != kdfArgon2id || i != 5 || m != 16 || p != 3 {
+		t.Fatalf("new file has %s %d %d %d", x.Kdf(), i, m, p)
+	}
+}

@@ -528,7 +528,9 @@ func (s *openScreen) createNew() {
 	for i := 0; s.a.hasName(name); i++ {
 		name = "New" + itoa(i+1)
 	}
-	s.a.addVault(NewVault(name))
+	v := NewVault(name)
+	s.a.newFileKdf(v)
+	s.a.addVault(v)
 }
 
 // hasName tells whether a file of that name is open or kept in the app storage.

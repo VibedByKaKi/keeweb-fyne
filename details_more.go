@@ -132,7 +132,7 @@ func (d *detailsView) setupOTP(e *Entry) {
 	secret := newBlurEntry()
 	secret.SetPlaceHolder("otpauth:// link or secret key")
 	body := widget.NewForm(widget.NewFormItem("Enter code manually", secret))
-	dialog.NewCustomConfirm("One-time codes", "OK", "Cancel", body, func(ok bool) {
+	dlg := dialog.NewCustomConfirm("One-time codes", "OK", "Cancel", body, func(ok bool) {
 		v := strings.TrimSpace(secret.Text)
 		if !ok || v == "" {
 			return
@@ -152,7 +152,10 @@ func (d *detailsView) setupOTP(e *Entry) {
 		e.Custom = append(e.Custom, Field{Key: "otp", Value: v, Protected: true})
 		d.touch(e)
 		d.show(e)
-	}, d.a.win).Show()
+	}, d.a.win)
+	secret.OnSubmitted = func(string) { dlg.Confirm() }
+	dlg.Show()
+	d.a.win.Canvas().Focus(secret)
 }
 
 // cloneEntry adds a copy of the entry to its group.

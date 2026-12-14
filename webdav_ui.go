@@ -42,8 +42,13 @@ func (a *App) askWebDAV(title, confirm string, initial WebDAV, done func(WebDAV)
 		}
 		done(WebDAV{URL: u, User: strings.TrimSpace(user.Text), Password: pass.Text})
 	}, a.win)
+	// Enter goes from one field to the next, and in the last one it confirms the dialog.
+	urlEntry.OnSubmitted = func(string) { a.win.Canvas().Focus(user) }
+	user.OnSubmitted = func(string) { a.win.Canvas().Focus(pass) }
+	pass.OnSubmitted = func(string) { d.Submit() }
 	d.Resize(fyne.NewSize(380, d.MinSize().Height))
 	d.Show()
+	a.win.Canvas().Focus(urlEntry)
 }
 
 // openWebDAV downloads a file from a server and asks for its master password on the open screen.

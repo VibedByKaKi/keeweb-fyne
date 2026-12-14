@@ -30,6 +30,7 @@ func (a *App) promptText(title, label, initial string, done func(string)) {
 			done(strings.TrimSpace(e.Text))
 		}
 	}, a.win)
+	e.OnSubmitted = func(string) { d.Confirm() }
 	d.Resize(fyne.NewSize(320, d.MinSize().Height))
 	d.Show()
 	a.win.Canvas().Focus(e)

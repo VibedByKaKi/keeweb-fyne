@@ -629,3 +629,10 @@ func (r *dragSepRenderer) Refresh() {
 }
 func (r *dragSepRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.line} }
 func (r *dragSepRenderer) Destroy()                     {}
+
+// blurOnEnter makes Enter leave a field that applies its text as it is typed, like Enter does in the search field.
+func (a *App) blurOnEnter(entries ...*blurEntry) {
+	for _, e := range entries {
+		e.OnSubmitted = func(string) { a.win.Canvas().Unfocus() }
+	}
+}
