@@ -169,13 +169,13 @@ func (s *settingsView) encryption(v *Vault) fyne.CanvasObject {
 	bold := func(t string) fyne.CanvasObject {
 		return widget.NewLabelWithStyle(t, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	}
-	number := func(n int, set func(int)) *blurEntry {
+	number := func(field string, n int, set func(int)) *blurEntry {
 		e := newBlurEntry()
 		e.SetText(strconv.Itoa(n))
 		e.OnChanged = func(t string) {
 			if n, err := strconv.Atoi(strings.TrimSpace(t)); err == nil {
 				set(n)
-				a.rememberKdf(v)
+				a.rememberKdf(v, field)
 				a.foot.refresh()
 			}
 		}
@@ -187,7 +187,7 @@ func (s *settingsView) encryption(v *Vault) fyne.CanvasObject {
 		box.Add(bold("Encryption algorithm:"))
 		box.Add(widget.NewLabel(v.Cipher()))
 		box.Add(bold("Key transform rounds:"))
-		box.Add(a.sixty(number(v.Rounds(), v.SetRounds)))
+		box.Add(a.sixty(number("Rounds", v.Rounds(), v.SetRounds)))
 		return box
 	}
 	ciphers := []string{cipherAES, cipherChaCha}
@@ -199,16 +199,16 @@ func (s *settingsView) encryption(v *Vault) fyne.CanvasObject {
 	cipher.OnChanged = func(c string) {
 		v.SetCipher(c)
 		cipher.Selected = v.Cipher()
-		a.rememberKdf(v)
+		a.rememberKdf(v, "Cipher")
 		a.foot.refresh()
 	}
 
-	rounds := container.NewVBox(bold("Key transform rounds:"), a.sixty(number(v.Rounds(), v.SetRounds)))
+	rounds := container.NewVBox(bold("Key transform rounds:"), a.sixty(number("Rounds", v.Rounds(), v.SetRounds)))
 	i, m, p := v.Argon2()
 	argon := container.NewVBox(
-		bold("Iterations:"), a.sixty(number(i, func(n int) { _, m, p := v.Argon2(); v.SetArgon2(n, m, p) })),
-		bold("Memory, MB:"), a.sixty(number(m, func(n int) { i, _, p := v.Argon2(); v.SetArgon2(i, n, p) })),
-		bold("Parallelism:"), a.sixty(number(p, func(n int) { i, m, _ := v.Argon2(); v.SetArgon2(i, m, n) })))
+		bold("Iterations:"), a.sixty(number("Iterations", i, func(n int) { _, m, p := v.Argon2(); v.SetArgon2(n, m, p) })),
+		bold("Memory, MB:"), a.sixty(number("MemoryMB", m, func(n int) { i, _, p := v.Argon2(); v.SetArgon2(i, n, p) })),
+		bold("Parallelism:"), a.sixty(number("Parallelism", p, func(n int) { i, m, _ := v.Argon2(); v.SetArgon2(i, m, n) })))
 	show := func() {
 		setVisible(argon, v.argon())
 		setVisible(rounds, v.Kdf() == kdfAESName)
@@ -217,7 +217,172 @@ func (s *settingsView) encryption(v *Vault) fyne.CanvasObject {
 	kdf.Selected = v.Kdf()
 	kdf.OnChanged = func(c string) {
 		v.SetKdf(c)
-		a.rememberKdf(v)
+		a.rememberKdf(v, "Kdf")
+		a.foot.refresh()
+		s.refresh()
+	}
+	show()
+	box.Add(bold("Encryption algorithm:"))
+	box.Add(a.sixty(cipher))
+	box.Add(bold("Key derivation function:"))
+	box.Add(a.sixty(kdf))
+	box.Add(argon)
+	box.Add(rounds)
+	return box
+}
+
+// kdfSettings are the encryption settings of a file.
+type kdfSettings struct {
+	Cipher      string
+	Kdf         string
+	Rounds      int
+	Iterations  int
+	MemoryMB    int
+	Parallelism int
+}
+
+// kdfChoices are the encryption settings that the user changed by hand. New files start from the defaults of the
+// official KeeWeb, with only these replaced.
+type kdfChoices struct {
+	Cipher      *string `json:",omitempty"`
+	Kdf         *string `json:",omitempty"`
+	Rounds      *int    `json:",omitempty"`
+	Iterations  *int    `json:",omitempty"`
+	MemoryMB    *int    `json:",omitempty"`
+	Parallelism *int    `json:",omitempty"`
+}
+
+const newFileKdfPref = "newFileKdf"
+
+// kdfSettings reads the encryption settings of a KDBX 4 file.
+func (v *Vault) kdfSettings() kdfSettings {
+	i, m, p := v.Argon2()
+	return kdfSettings{Cipher: v.Cipher(), Kdf: v.Kdf(), Rounds: v.Rounds(), Iterations: i, MemoryMB: m, Parallelism: p}
+}
+
+// applyKdf gives a KDBX 4 file the settings the user chose. A file that is not KDBX 4, and a value that the file
+// refuses, stay as they are.
+func (v *Vault) applyKdf(k kdfChoices) {
+	if !v.isV4() {
+		return
+	}
+	modified := v.Modified
+	if k.Cipher != nil {
+		v.SetCipher(*k.Cipher)
+	}
+	if k.Kdf != nil {
+		v.SetKdf(*k.Kdf)
+	}
+	if v.argon() {
+		i, m, p := v.Argon2()
+		for _, c := range []struct {
+			set *int
+			to  *int
+		}{{k.Iterations, &i}, {k.MemoryMB, &m}, {k.Parallelism, &p}} {
+			if c.set != nil {
+				*c.to = *c.set
+			}
+		}
+		v.SetArgon2(i, m, p)
+	} else if k.Rounds != nil {
+		v.SetRounds(*k.Rounds)
+	}
+	v.Modified = modified
+}
+
+// rememberKdf keeps one encryption setting that the user changed on a file, for the files that are created next. The
+// settings that were not touched stay at their defaults.
+func (a *App) rememberKdf(v *Vault, field string) {
+	if !v.isV4() {
+		return
+	}
+	var k kdfChoices
+	_ = json.Unmarshal([]byte(a.fa.Preferences().String(newFileKdfPref)), &k)
+	cur := v.kdfSettings()
+	switch field {
+	case "Cipher":
+		k.Cipher = &cur.Cipher
+	case "Kdf":
+		k.Kdf = &cur.Kdf
+		// The parameters of the old function mean nothing to the new one.
+		k.Rounds, k.Iterations, k.MemoryMB, k.Parallelism = nil, nil, nil, nil
+	case "Rounds":
+		k.Rounds = &cur.Rounds
+	case "Iterations":
+		k.Iterations = &cur.Iterations
+	case "MemoryMB":
+		k.MemoryMB = &cur.MemoryMB
+	case "Parallelism":
+		k.Parallelism = &cur.Parallelism
+	}
+	if b, err := json.Marshal(k); err == nil {
+		a.fa.Preferences().SetString(newFileKdfPref, string(b))
+	}
+}
+
+// newFileKdf gives a new file the settings that were remembered.
+func (a *App) newFileKdf(v *Vault) {
+	var k kdfChoices
+	if json.Unmarshal([]byte(a.fa.Preferences().String(newFileKdfPref)), &k) == nil {
+		v.applyKdf(k)
+	}
+}
+
+// encryption builds the encryption fields of the file page.
+func (s *settingsView) encryption(v *Vault) fyne.CanvasObject {
+	a := s.a
+	bold := func(t string) fyne.CanvasObject {
+		return widget.NewLabelWithStyle(t, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	}
+	number := func(field string, n int, set func(int)) *blurEntry {
+		e := newBlurEntry()
+		e.SetText(strconv.Itoa(n))
+		e.OnChanged = func(t string) {
+			if n, err := strconv.Atoi(strings.TrimSpace(t)); err == nil {
+				set(n)
+				a.rememberKdf(v, field)
+				a.foot.refresh()
+			}
+		}
+		a.blurOnEnter(e)
+		return e
+	}
+	box := container.NewVBox(bold("File format:"), widget.NewLabel(v.formatLabel()))
+	if !v.isV4() {
+		box.Add(bold("Encryption algorithm:"))
+		box.Add(widget.NewLabel(v.Cipher()))
+		box.Add(bold("Key transform rounds:"))
+		box.Add(a.sixty(number("Rounds", v.Rounds(), v.SetRounds)))
+		return box
+	}
+	ciphers := []string{cipherAES, cipherChaCha}
+	if current := v.Cipher(); current != cipherAES && current != cipherChaCha {
+		ciphers = append(ciphers, current)
+	}
+	cipher := widget.NewSelect(ciphers, nil)
+	cipher.Selected = v.Cipher()
+	cipher.OnChanged = func(c string) {
+		v.SetCipher(c)
+		cipher.Selected = v.Cipher()
+		a.rememberKdf(v, "Cipher")
+		a.foot.refresh()
+	}
+
+	rounds := container.NewVBox(bold("Key transform rounds:"), a.sixty(number("Rounds", v.Rounds(), v.SetRounds)))
+	i, m, p := v.Argon2()
+	argon := container.NewVBox(
+		bold("Iterations:"), a.sixty(number("Iterations", i, func(n int) { _, m, p := v.Argon2(); v.SetArgon2(n, m, p) })),
+		bold("Memory, MB:"), a.sixty(number("MemoryMB", m, func(n int) { i, _, p := v.Argon2(); v.SetArgon2(i, n, p) })),
+		bold("Parallelism:"), a.sixty(number("Parallelism", p, func(n int) { i, m, _ := v.Argon2(); v.SetArgon2(i, m, n) })))
+	show := func() {
+		setVisible(argon, v.argon())
+		setVisible(rounds, v.Kdf() == kdfAESName)
+	}
+	kdf := widget.NewSelect([]string{kdfArgon2, kdfArgon2id, kdfAESName}, nil)
+	kdf.Selected = v.Kdf()
+	kdf.OnChanged = func(c string) {
+		v.SetKdf(c)
+		a.rememberKdf(v, "Kdf")
 		a.foot.refresh()
 		s.refresh()
 	}
