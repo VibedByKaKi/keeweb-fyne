@@ -19,6 +19,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"fyne.io/fyne/v2/driver"
@@ -37,7 +38,19 @@ var (
 	bioPending = map[int64]func([]byte, string){}
 )
 
+var (
+	availMu   sync.Mutex
+	availAt   time.Time
+	availLast bool
+)
+
+// Available asks the system, and keeps the answer for a few seconds because the settings page asks often.
 func (androidBio) Available() bool {
+	availMu.Lock()
+	defer availMu.Unlock()
+	if !availAt.IsZero() && time.Since(availAt) < 3*time.Second {
+		return availLast
+	}
 	ok := false
 	driver.RunNative(func(ctx any) error {
 		if ac, is := ctx.(*driver.AndroidContext); is {
@@ -45,6 +58,7 @@ func (androidBio) Available() bool {
 		}
 		return nil
 	})
+	availAt, availLast = time.Now(), ok
 	return ok
 }
 
@@ -108,16 +122,15 @@ func bioCall(alias string, data []byte, done func([]byte, error), call func(env,
 	if len(data) > 0 {
 		p = C.CBytes(data)
 	}
-	release := func() {
+	// The strings and the copy of the secret are freed once the call is over, whether or not it was made.
+	defer func() {
 		C.free(unsafe.Pointer(a))
 		if p != nil {
 			C.free(p)
 		}
-	}
+	}()
 	bioStart(func(env, ctx uintptr, id int64) bool {
-		ok := call(env, ctx, id, a, p, C.int(len(data)))
-		release()
-		return ok
+		return call(env, ctx, id, a, p, C.int(len(data)))
 	}, func(out []byte, err string) { done(out, bioError(err)) })
 }
 

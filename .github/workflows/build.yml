@@ -93,7 +93,7 @@ jobs:
       - name: Install the fyne CLI
         run: |
           # The fingerprint prompt needs the USE_BIOMETRIC permission, which the manifest template of the fyne CLI lacks.
-          tools=$(go mod download -json fyne.io/tools@latest | python3 -c 'import json,sys; print(json.load(sys.stdin)["Dir"])')
+          tools=$(go mod download -json fyne.io/tools@v1.7.5 | python3 -c 'import json,sys; print(json.load(sys.stdin)["Dir"])')
           cp -r "$tools" "$RUNNER_TEMP/fyne-tools"
           chmod -R u+w "$RUNNER_TEMP/fyne-tools"
           manifest="$RUNNER_TEMP/fyne-tools/cmd/fyne/internal/templates/data/AndroidManifest.xml"
@@ -115,7 +115,7 @@ jobs:
           # fyne package ships a fixed classes.dex, so the Java class of the fingerprint lock is compiled here and added
           # as a second dex file.
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          platform=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)
+          platform=$(ls -d "$ANDROID_HOME"/platforms/android-[0-9]* | sort -V | tail -1)
           mkdir -p bio/classes bio/dex
           javac -source 8 -target 8 -Xlint:-options -cp "$platform/android.jar" -d bio/classes android/dev/kaki/keeweb/Bio.java
           "$bt/d8" --lib "$platform/android.jar" --output bio/dex bio/classes/dev/kaki/keeweb/*.class

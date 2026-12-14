@@ -36,7 +36,14 @@ public final class Bio {
             return false;
         }
         BiometricManager m = c.getSystemService(BiometricManager.class);
-        return m != null && m.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS;
+        if (m == null) {
+            return false;
+        }
+        // The argument of canAuthenticate came with Android 11. Android 10 has the call without one.
+        int r = Build.VERSION.SDK_INT >= 30
+                ? m.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                : m.canAuthenticate();
+        return r == BiometricManager.BIOMETRIC_SUCCESS;
     }
 
     public static void delete(String alias) {
@@ -70,7 +77,7 @@ public final class Bio {
                     Cipher c = Cipher.getInstance(CIPHER);
                     c.init(Cipher.ENCRYPT_MODE, key);
                     prompt(a, c, id, secret, true);
-                } catch (Exception e) {
+                } catch (Throwable e) {
                     done(id, null, "seal: " + e);
                 }
             }
@@ -98,7 +105,7 @@ public final class Bio {
                     prompt(a, c, id, data, false);
                 } catch (KeyPermanentlyInvalidatedException e) {
                     done(id, null, "changed");
-                } catch (Exception e) {
+                } catch (Throwable e) {
                     done(id, null, "open: " + e);
                 }
             }
@@ -110,6 +117,9 @@ public final class Bio {
         BiometricPrompt.Builder b = new BiometricPrompt.Builder(a)
                 .setTitle("KeeWeb")
                 .setSubtitle(seal ? "Confirm the fingerprint to unlock this file with it" : "Unlock the file");
+        if (Build.VERSION.SDK_INT >= 30) {
+            b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG);
+        }
         b.setNegativeButton("Use the password", ex, new DialogInterface.OnClickListener() {
             public void onClick(DialogInterface d, int which) {
                 done(id, null, "cancelled");
@@ -118,8 +128,9 @@ public final class Bio {
         BiometricPrompt p = b.build();
         p.authenticate(new BiometricPrompt.CryptoObject(cipher), new CancellationSignal(), ex, new BiometricPrompt.AuthenticationCallback() {
             public void onAuthenticationError(int code, CharSequence msg) {
-                // 10 is ERROR_USER_CANCELED, which is also what the Back key gives.
-                done(id, null, code == 10 || code == 13 ? "cancelled" : "error " + code + ": " + msg);
+                // 5 is ERROR_CANCELED, which the system sends when the app goes to the background or the screen locks,
+                // 10 is ERROR_USER_CANCELED and 13 is ERROR_NEGATIVE_BUTTON.
+                done(id, null, code == 5 || code == 10 || code == 13 ? "cancelled" : "error " + code + ": " + msg);
             }
 
             public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {

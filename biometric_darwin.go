@@ -26,7 +26,9 @@ import (
 )
 
 // Touch ID on a Mac. The fingerprint is asked through LocalAuthentication, and the key that seals the secret waits in
-// the keychain until the fingerprint was given. The keychain does not tie the key to the set of fingerprints, so a new
+// the keychain until the fingerprint was given. This is a weaker lock than on Android: the keychain item itself does
+// not need a fingerprint, because that needs a signed app with a keychain entitlement, so a program that the user lets
+// read the item can open the secret. The keychain does not tie the key to the set of fingerprints either, so a new
 // fingerprint does not turn the unlock off.
 
 type macBio struct{}
@@ -111,8 +113,12 @@ func (m macBio) Open(alias string, blob []byte, done func([]byte, error)) {
 		defer C.free(unsafe.Pointer(a))
 		key := make([]byte, 64)
 		n := int(C.bioKeyGet(a, unsafe.Pointer(&key[0]), C.int(len(key))))
-		if n < 0 {
+		if n == -1 {
 			done(nil, errBioChanged)
+			return
+		}
+		if n < 0 {
+			done(nil, errors.New("the keychain did not give the key"))
 			return
 		}
 		gcm, err := macGCM(key[:n])

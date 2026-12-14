@@ -18,12 +18,18 @@ static void jniDone(JNIEnv *env, jclass cls, jlong id, jbyteArray data, jstring 
 	if (data != NULL) {
 		n = (*env)->GetArrayLength(env, data);
 		buf = malloc(n + 1);
-		(*env)->GetByteArrayRegion(env, data, 0, n, (jbyte *)buf);
+		if (buf != NULL) {
+			(*env)->GetByteArrayRegion(env, data, 0, n, (jbyte *)buf);
+		} else {
+			n = 0;
+		}
 	}
 	if (err != NULL) {
 		const char *s = (*env)->GetStringUTFChars(env, err, NULL);
-		e = strdup(s);
-		(*env)->ReleaseStringUTFChars(env, err, s);
+		if (s != NULL) {
+			e = strdup(s);
+			(*env)->ReleaseStringUTFChars(env, err, s);
+		}
 	}
 	goBioDone((long long)id, buf, n, e);
 }
@@ -63,6 +69,10 @@ int bioAvailableC(uintptr_t jenv, uintptr_t jctx) {
 		return 0;
 	}
 	jmethodID m = (*env)->GetStaticMethodID(env, bioClass, "available", "(Landroid/content/Context;)Z");
+	if (m == NULL) {
+		(*env)->ExceptionClear(env);
+		return 0;
+	}
 	jboolean r = (*env)->CallStaticBooleanMethod(env, bioClass, m, activity);
 	if ((*env)->ExceptionCheck(env)) {
 		(*env)->ExceptionClear(env);
@@ -80,6 +90,10 @@ static int bioCall(uintptr_t jenv, uintptr_t jctx, const char *method, const cha
 		return 0;
 	}
 	jmethodID m = (*env)->GetStaticMethodID(env, bioClass, method, "(Landroid/app/Activity;Ljava/lang/String;[BJ)V");
+	if (m == NULL) {
+		(*env)->ExceptionClear(env);
+		return 0;
+	}
 	jstring a = (*env)->NewStringUTF(env, alias);
 	jbyteArray arr = (*env)->NewByteArray(env, n);
 	(*env)->SetByteArrayRegion(env, arr, 0, n, (const jbyte *)data);

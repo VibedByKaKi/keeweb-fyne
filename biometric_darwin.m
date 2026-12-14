@@ -46,18 +46,23 @@ int bioKeyPut(const char *account, const void *key, int n) {
 	return (int)SecItemAdd((__bridge CFDictionaryRef)q, NULL);
 }
 
-// bioKeyGet copies the key into out and returns its length, or -1 when there is none.
+// bioKeyGet copies the key into out and returns its length. It returns -1 when the keychain has no such key, and -2 for
+// any other failure, such as the user refusing the access.
 int bioKeyGet(const char *account, void *out, int cap) {
 	NSMutableDictionary *q = [query(account) mutableCopy];
 	q[(__bridge id)kSecReturnData] = @YES;
 	q[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
 	CFTypeRef res = NULL;
-	if (SecItemCopyMatching((__bridge CFDictionaryRef)q, &res) != errSecSuccess || res == NULL) {
+	OSStatus st = SecItemCopyMatching((__bridge CFDictionaryRef)q, &res);
+	if (st == errSecItemNotFound) {
 		return -1;
+	}
+	if (st != errSecSuccess || res == NULL) {
+		return -2;
 	}
 	NSData *data = (__bridge_transfer NSData *)res;
 	if ((int)data.length > cap) {
-		return -1;
+		return -2;
 	}
 	memcpy(out, data.bytes, data.length);
 	return (int)data.length;

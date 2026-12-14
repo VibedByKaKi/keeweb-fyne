@@ -271,6 +271,16 @@ func (a *App) rememberFile(name, path string) {
 			others++
 		}
 	}
+	// A file that falls off the list takes its fingerprint with it, unless another entry has the name.
+	kept := map[string]bool{}
+	for _, f := range out {
+		kept[f.Name] = true
+	}
+	for _, f := range a.last {
+		if !f.Cached && !kept[f.Name] {
+			a.disableBio(f.Name)
+		}
+	}
 	a.last = out
 	a.saveLast()
 }

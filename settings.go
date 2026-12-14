@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"image/color"
@@ -774,7 +775,11 @@ func (s *settingsView) file(name string) fyne.CanvasObject {
 				a.disableBio(v.Name)
 				return
 			}
-			a.enableBio(v.Name, v.Password, v.KeyFile, v.KeyName, func(err error) {
+			name, password, key, keyName := v.Name, v.Password, v.KeyFile, v.KeyName
+			stillSo := func() bool {
+				return a.hasVault(v) && v.Name == name && v.Password == password && bytes.Equal(v.KeyFile, key) && bioCheck.Checked
+			}
+			a.enableBio(name, password, key, keyName, stillSo, func(err error) {
 				if err == nil {
 					return
 				}

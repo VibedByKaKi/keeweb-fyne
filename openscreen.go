@@ -29,6 +29,9 @@ type pendingFile struct {
 	rev  string
 	// cached is set for a file that comes from the app storage.
 	cached bool
+	// bio is the name that the file keeps its fingerprint under. Only a file chosen from the list has one, because
+	// a picked file of the same name may be another file.
+	bio string
 }
 
 // openScreen is the first screen: the Open, New, Demo and More icons and the password field.
@@ -57,6 +60,7 @@ type openScreen struct {
 	message   *widget.Label
 	keyRow    *tapRow
 	bioRow    *tapRow
+	bioBusy   bool
 	keyText   *widget.Label
 	lastBox   *fyne.Container
 	busy      bool
@@ -282,10 +286,10 @@ func (s *openScreen) refreshLast() {
 					s.refreshLast()
 					return
 				}
-				s.setFile(&pendingFile{name: f.Name + ".kdbx", data: data, cached: true})
+				s.setFile(&pendingFile{name: f.Name + ".kdbx", data: data, cached: true, bio: f.Name})
 				return
 			}
-			s.setFile(&pendingFile{name: f.Name, path: f.Path})
+			s.setFile(&pendingFile{name: f.Name, path: f.Path, bio: f.Name})
 		})
 		row.Pad = fyne.NewSize(8, 2)
 		s.lastBox.Add(row)
@@ -397,7 +401,7 @@ func (s *openScreen) setFile(f *pendingFile) {
 	s.pass.SetText("")
 	s.pass.SetPlaceHolder("Password for " + strings.TrimSuffix(f.name, filepath.Ext(f.name)))
 	s.keyRow.Show()
-	withBio := s.a.bioEnabled(bioName(f))
+	withBio := f.bio != "" && s.a.bioEnabled(f.bio)
 	setVisible(s.bioRow, withBio)
 	s.root.Refresh()
 	s.a.win.Canvas().Focus(s.pass)
@@ -408,11 +412,13 @@ func (s *openScreen) setFile(f *pendingFile) {
 
 // fingerprint fills in the password and the key file of the chosen file after a fingerprint, and opens it.
 func (s *openScreen) fingerprint() {
-	if s.file == nil || s.busy {
+	if s.file == nil || s.file.bio == "" || s.busy || s.bioBusy {
 		return
 	}
 	f := s.file
-	s.a.unlockBio(bioName(f), func(sec bioSecret, err error) {
+	s.bioBusy = true
+	s.a.unlockBio(f.bio, func(sec bioSecret, err error) {
+		s.bioBusy = false
 		if s.file != f || s.busy {
 			return
 		}

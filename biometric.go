@@ -6,8 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"path/filepath"
-	"strings"
 
 	"fyne.io/fyne/v2"
 )
@@ -52,7 +50,10 @@ func (a *App) bioAlias(name string) string { return a.fa.Preferences().String(bi
 func (a *App) bioEnabled(name string) bool { return a.bioAvailable() && a.bioAlias(name) != "" }
 
 // enableBio keeps the password and key file of a file behind the fingerprint. The fingerprint is asked once now.
-func (a *App) enableBio(name, password string, key []byte, keyName string, done func(error)) {
+//
+// valid is asked when the fingerprint was given: the file may have changed its name, password or key file, or the user
+// may have turned the switch off, while the prompt was up. A secret that is out of date is not kept.
+func (a *App) enableBio(name, password string, key []byte, keyName string, valid func() bool, done func(error)) {
 	raw, err := json.Marshal(bioSecret{Password: password, Key: key, KeyName: keyName})
 	if err != nil {
 		done(err)
@@ -63,6 +64,9 @@ func (a *App) enableBio(name, password string, key []byte, keyName string, done 
 	alias := "kw-" + hex.EncodeToString(buf)
 	biometric.Seal(alias, raw, func(blob []byte, err error) {
 		fyne.Do(func() {
+			if err == nil && valid != nil && !valid() {
+				err = errBioCancelled
+			}
 			if err != nil {
 				biometric.Delete(alias)
 				done(err)
@@ -96,6 +100,8 @@ func (a *App) unlockBio(name string, done func(s bioSecret, err error)) {
 	alias := a.bioAlias(name)
 	blob, err := base64.StdEncoding.DecodeString(a.fa.Preferences().String("biodata:" + alias))
 	if biometric == nil || alias == "" || err != nil || len(blob) == 0 {
+		// What was kept is gone or damaged, so the unlock is turned off instead of offered again and again.
+		a.disableBio(name)
 		done(bioSecret{}, errBioChanged)
 		return
 	}
@@ -111,9 +117,4 @@ func (a *App) unlockBio(name string, done func(s bioSecret, err error)) {
 			done(s, err)
 		})
 	})
-}
-
-// bioName is the name that a picked file keeps its fingerprint under.
-func bioName(f *pendingFile) string {
-	return strings.TrimSuffix(f.name, filepath.Ext(f.name))
 }

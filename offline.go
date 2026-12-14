@@ -309,6 +309,7 @@ func (a *App) confirmClose(v *Vault) {
 // renameStored moves what the app keeps for a file, its stored copy and its key file, to the new name of the file.
 func (a *App) renameStored(old, neu string) {
 	p := a.fa.Preferences()
+	a.disableBio(neu)
 	prefixes := []string{"key:", "keyname:", "keypath:", "bio:"}
 	if _, ok := a.cachedData(old); ok {
 		prefixes = append(prefixes, "cache:")

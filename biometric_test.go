@@ -46,7 +46,7 @@ func TestFingerprintKeepsAndReturnsThePassword(t *testing.T) {
 	f := withFakeBio(t)
 	a := newTestApp(t, 1280, 800)
 	var enabled error = errors.New("not called")
-	a.enableBio("Work", "pa€s", []byte("key"), "k.key", func(err error) { enabled = err })
+	a.enableBio("Work", "pa€s", []byte("key"), "k.key", nil, func(err error) { enabled = err })
 	if enabled != nil || !a.bioEnabled("Work") || len(f.keys) != 1 {
 		t.Fatalf("enable: %v, enabled %v, keys %d", enabled, a.bioEnabled("Work"), len(f.keys))
 	}
@@ -61,7 +61,7 @@ func TestFingerprintKeepsAndReturnsThePassword(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 	// Turning it on again replaces the old key, and renaming the file keeps it.
-	a.enableBio("Work", "new", nil, "", func(error) {})
+	a.enableBio("Work", "new", nil, "", nil, func(error) {})
 	if len(f.keys) != 1 {
 		t.Fatalf("%d keys after enabling twice", len(f.keys))
 	}
@@ -80,12 +80,12 @@ func TestFingerprintRefusedAndChanged(t *testing.T) {
 	a := newTestApp(t, 1280, 800)
 	f.reject = errBioCancelled
 	var err error
-	a.enableBio("Work", "pw", nil, "", func(e error) { err = e })
+	a.enableBio("Work", "pw", nil, "", nil, func(e error) { err = e })
 	if !errors.Is(err, errBioCancelled) || a.bioEnabled("Work") || len(f.keys) != 0 {
 		t.Fatal("a refused fingerprint left a key")
 	}
 	f.reject = nil
-	a.enableBio("Work", "pw", nil, "", func(error) {})
+	a.enableBio("Work", "pw", nil, "", nil, func(error) {})
 	// The device forgets its keys when the fingerprints change.
 	f.keys = map[string]bool{}
 	a.unlockBio("Work", func(_ bioSecret, e error) { err = e })
@@ -97,14 +97,30 @@ func TestFingerprintRefusedAndChanged(t *testing.T) {
 func TestOpenScreenOffersTheFingerprint(t *testing.T) {
 	f := withFakeBio(t)
 	a := newTestApp(t, 1280, 800)
-	a.enableBio("Work", "pw", nil, "", func(error) {})
+	a.enableBio("Work", "pw", nil, "", nil, func(error) {})
 	f.cancelOpen = true
-	a.openScreen.setFile(&pendingFile{name: "Work.kdbx", data: []byte("not a database")})
+	a.openScreen.setFile(&pendingFile{name: "Work.kdbx", data: []byte("not a database"), bio: "Work"})
 	if !a.openScreen.bioRow.Visible() {
 		t.Fatal("the fingerprint line is hidden for a file that has one")
 	}
-	a.openScreen.setFile(&pendingFile{name: "Other.kdbx", data: []byte("x")})
+	a.openScreen.setFile(&pendingFile{name: "Other.kdbx", data: []byte("x"), bio: "Other"})
 	if a.openScreen.bioRow.Visible() {
 		t.Fatal("the fingerprint line shows for a file without one")
+	}
+	// A picked file that has the name of a file with a fingerprint is not that file.
+	a.openScreen.setFile(&pendingFile{name: "Work.kdbx", data: []byte("x")})
+	if a.openScreen.bioRow.Visible() {
+		t.Fatal("the fingerprint line shows for a file without one")
+	}
+}
+
+// An unlock that was asked for with an old password is not kept after the password changed.
+func TestFingerprintDroppedWhenTheSecretIsOutOfDate(t *testing.T) {
+	f := withFakeBio(t)
+	a := newTestApp(t, 1280, 800)
+	var err error
+	a.enableBio("Work", "old", nil, "", func() bool { return false }, func(e error) { err = e })
+	if !errors.Is(err, errBioCancelled) || a.bioEnabled("Work") || len(f.keys) != 0 {
+		t.Fatalf("an out of date secret was kept: %v", err)
 	}
 }
