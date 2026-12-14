@@ -111,6 +111,9 @@ func (a *App) forgetLast(f lastFile) {
 	if f.Cached {
 		a.fa.Preferences().RemoveValue(cacheKey(f.Name))
 	}
+	if f.URL != "" {
+		a.fa.Preferences().RemoveValue(davPassPref(f.URL, f.User))
+	}
 	a.disableBio(f.Name)
 }
 

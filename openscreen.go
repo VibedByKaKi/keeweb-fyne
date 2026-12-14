@@ -141,7 +141,7 @@ func newOpenScreen(a *App) *openScreen {
 		s.demoTop,
 		tile(theme.MoreHorizontalIcon(), "More", s.toggleMore),
 	)
-	s.webdav = tile(iconServer, "WebDAV", func() { a.openWebDAV(WebDAV{URL: "https://"}) })
+	s.webdav = tile(iconServer, "WebDAV", func() { a.openWebDAV(WebDAV{URL: "https://"}, "") })
 	s.lower = container.New(&rowLayout{Gap: 0, Stretch: -1},
 		s.webdav,
 		s.demoLow,
@@ -274,7 +274,7 @@ func (s *openScreen) refreshLast() {
 		}
 		row := newTapRow(container.NewBorder(nil, nil, widget.NewIcon(icon), del, name), func() {
 			if f.URL != "" {
-				s.a.openWebDAV(WebDAV{URL: f.URL, User: f.User})
+				s.a.openRemembered(f)
 				return
 			}
 			defer s.applyRememberedKey(f.Name)

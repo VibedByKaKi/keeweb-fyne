@@ -51,21 +51,46 @@ func (a *App) askWebDAV(title, confirm string, initial WebDAV, done func(WebDAV)
 	a.win.Canvas().Focus(urlEntry)
 }
 
-// openWebDAV downloads a file from a server and asks for its master password on the open screen.
-func (a *App) openWebDAV(initial WebDAV) {
-	a.askWebDAV("WebDAV Settings", "OK", initial, func(w WebDAV) {
-		a.toast("Downloading")
-		go func() {
-			data, rev, err := w.Load()
-			fyne.Do(func() {
-				if err != nil {
-					a.showError("Error", errString("There was an error opening file\n"+err.Error()))
-					return
+// openWebDAV downloads a file from a server and asks for its master password on the open screen. bio is the name of a
+// file chosen from the list, which keeps its fingerprint under that name.
+func (a *App) openWebDAV(initial WebDAV, bio string) {
+	a.askWebDAV("WebDAV Settings", "OK", initial, func(w WebDAV) { a.downloadWebDAV(w, bio, nil) })
+}
+
+// openRemembered opens a server file from the list. The server password that was kept is used without asking, and the
+// settings dialog only shows when the server refuses it.
+func (a *App) openRemembered(f lastFile) {
+	w := WebDAV{URL: f.URL, User: f.User, Password: a.davPassword(f.URL, f.User)}
+	if w.Password == "" {
+		a.openWebDAV(w, f.Name)
+		return
+	}
+	a.downloadWebDAV(w, f.Name, func() { a.openWebDAV(w, f.Name) })
+}
+
+// downloadWebDAV loads the file, and calls failed when it could not, or shows the error when failed is nil.
+func (a *App) downloadWebDAV(w WebDAV, bio string, failed func()) {
+	a.toast("Downloading")
+	go func() {
+		data, rev, err := w.Load()
+		fyne.Do(func() {
+			if err != nil {
+				a.showError("Error", errString("There was an error opening file\n"+err.Error()))
+				if failed != nil {
+					failed()
 				}
-				a.openScreen.setFile(&pendingFile{name: w.nameOf(), data: data, web: &w, rev: rev})
-			})
-		}()
-	})
+				return
+			}
+			a.openScreen.setFile(&pendingFile{name: w.nameOf(), data: data, web: &w, rev: rev, bio: bio})
+		})
+	}()
+}
+
+func davPassPref(u, user string) string { return "davpass:" + user + "@" + u }
+
+// davPassword is the server password that was kept for a server file.
+func (a *App) davPassword(u, user string) string {
+	return a.fa.Preferences().String(davPassPref(u, user))
 }
 
 // saveToWebDAV uploads a vault as a new file on a server and keeps it in sync from then on.
@@ -92,6 +117,11 @@ func (a *App) saveToWebDAV(v *Vault) {
 func (a *App) rememberRemote(name string, w WebDAV) {
 	var out []lastFile
 	out = append(out, lastFile{Name: name, URL: w.URL, User: w.User})
+	if p := a.fa.Preferences(); w.Password != "" {
+		p.SetString(davPassPref(w.URL, w.User), w.Password)
+	} else {
+		p.RemoveValue(davPassPref(w.URL, w.User))
+	}
 	others := 0
 	for _, f := range a.last {
 		if f.Cached {

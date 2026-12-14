@@ -311,3 +311,17 @@ func TestShortcutWorksInAnEntry(t *testing.T) {
 		t.Fatalf("the server file does not hold the entry: %v", err)
 	}
 }
+
+// The server password of a file in the list is kept, so that opening it again does not ask for it.
+func TestServerPasswordIsKept(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	w := WebDAV{URL: "https://example.org/a.kdbx", User: "kw", Password: "secret"}
+	a.rememberRemote("a", w)
+	if got := a.davPassword(w.URL, w.User); got != "secret" {
+		t.Fatalf("kept %q", got)
+	}
+	a.forgetLast(lastFile{Name: "a", URL: w.URL, User: w.User})
+	if got := a.davPassword(w.URL, w.User); got != "" {
+		t.Fatalf("still kept %q", got)
+	}
+}
