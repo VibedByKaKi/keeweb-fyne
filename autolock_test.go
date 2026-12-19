@@ -58,4 +58,6 @@ func TestLockOnPasswordCopy(t *testing.T) {
 	if a.hasVaults() {
 		t.Fatal("the app did not lock after copying the password")
 	}
+	// The lock goes on drawing the screens after the files are gone, and must end before the app does.
+	time.Sleep(500 * time.Millisecond)
 }
