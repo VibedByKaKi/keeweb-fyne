@@ -325,3 +325,21 @@ func TestServerPasswordIsKept(t *testing.T) {
 		t.Fatalf("still kept %q", got)
 	}
 }
+
+// The app keeps a copy of a server file, so that the file opens when the server cannot be reached.
+func TestServerFileCopyIsKept(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	w := WebDAV{URL: "https://example.org/b.kdbx", User: "kw"}
+	if _, ok := a.remoteCopy(w); ok {
+		t.Fatal("a copy that was never stored")
+	}
+	a.cacheRemote(w, []byte("kdbx bytes"), "rev1", true)
+	c, ok := a.remoteCopy(w)
+	if !ok || string(c.data) != "kdbx bytes" || c.Rev != "rev1" || !c.Pending {
+		t.Fatalf("copy %+v %v", c, ok)
+	}
+	a.forgetLast(lastFile{Name: "b", URL: w.URL, User: w.User})
+	if _, ok := a.remoteCopy(w); ok {
+		t.Fatal("the copy outlived its entry")
+	}
+}

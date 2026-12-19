@@ -32,6 +32,8 @@ type pendingFile struct {
 	// bio is the name that the file keeps its fingerprint under. Only a file chosen from the list has one, because
 	// a picked file of the same name may be another file.
 	bio string
+	// pending is set for the stored copy of a server file that has changes the server does not have.
+	pending bool
 }
 
 // openScreen is the first screen: the Open, New, Demo and More icons and the password field.
@@ -492,6 +494,7 @@ func (s *openScreen) openSelected() {
 		}
 		if err == nil && f.web != nil {
 			v.Remote, v.Rev = f.web, f.rev
+			v.Modified = f.pending
 		}
 		fyne.Do(func() {
 			if err != nil {

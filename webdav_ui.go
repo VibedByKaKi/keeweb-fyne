@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -68,22 +70,71 @@ func (a *App) openRemembered(f lastFile) {
 	a.downloadWebDAV(w, f.Name, func() { a.openWebDAV(w, f.Name) })
 }
 
-// downloadWebDAV loads the file, and calls failed when it could not, or shows the error when failed is nil.
+// downloadWebDAV loads the file. When the server cannot be reached and the app holds a copy from an earlier visit, it
+// offers to open that copy. failed is called when nothing was opened, and the error is shown when failed is nil.
 func (a *App) downloadWebDAV(w WebDAV, bio string, failed func()) {
 	a.toast("Downloading")
 	go func() {
 		data, rev, err := w.Load()
 		fyne.Do(func() {
-			if err != nil {
-				a.showError("Error", errString("There was an error opening file\n"+err.Error()))
+			if err == nil {
+				a.cacheRemote(w, data, rev, false)
+				a.openScreen.setFile(&pendingFile{name: w.nameOf(), data: data, web: &w, rev: rev, bio: bio})
+				return
+			}
+			text := errString("There was an error opening file\n" + err.Error())
+			c, ok := a.remoteCopy(w)
+			if !ok {
+				a.showError("Error", text)
 				if failed != nil {
 					failed()
 				}
 				return
 			}
-			a.openScreen.setFile(&pendingFile{name: w.nameOf(), data: data, web: &w, rev: rev, bio: bio})
+			d := dialog.NewConfirm("Error", text.Error()+"\n\nOpen the copy stored on this device? Changes are uploaded when the server can be reached again.",
+				func(open bool) {
+					switch {
+					case open:
+						a.openScreen.setFile(&pendingFile{name: w.nameOf(), data: c.data, web: &w, rev: c.Rev, bio: bio, pending: c.Pending})
+					case failed != nil:
+						failed()
+					}
+				}, a.win)
+			d.SetConfirmText("Open stored copy")
+			d.SetDismissText("Cancel")
+			d.Show()
 		})
 	}()
+}
+
+// remoteCopy is what the app stores of a file on a server, so that it opens when the server cannot be reached.
+type remoteCopy struct {
+	Data string
+	Rev  string
+	// Pending is set when the copy has changes that the server does not have.
+	Pending bool
+	data    []byte
+}
+
+func davCachePref(u, user string) string { return "davcache:" + user + "@" + u }
+
+func (a *App) cacheRemote(w WebDAV, data []byte, rev string, pending bool) {
+	if a.fa.Preferences().Bool("disableOfflineStorage") {
+		return
+	}
+	if b, err := json.Marshal(remoteCopy{Data: base64.StdEncoding.EncodeToString(data), Rev: rev, Pending: pending}); err == nil {
+		a.fa.Preferences().SetString(davCachePref(w.URL, w.User), string(b))
+	}
+}
+
+func (a *App) remoteCopy(w WebDAV) (remoteCopy, bool) {
+	var c remoteCopy
+	if json.Unmarshal([]byte(a.fa.Preferences().String(davCachePref(w.URL, w.User))), &c) != nil || c.Data == "" {
+		return c, false
+	}
+	data, err := base64.StdEncoding.DecodeString(c.Data)
+	c.data = data
+	return c, err == nil && len(data) > 0
 }
 
 func davPassPref(u, user string) string { return "davpass:" + user + "@" + u }
@@ -187,11 +238,11 @@ func (a *App) syncVault(v *Vault, done func(error)) {
 				cur, err := remote.Stat()
 				var fresh *Vault
 				var newRev string
+				var pulled []byte
 				if err == nil && cur != rev {
-					var data []byte
-					data, newRev, err = remote.Load()
+					pulled, newRev, err = remote.Load()
 					if err == nil {
-						fresh, err = OpenVault(v.Name, v.Path, data, v.Password, v.KeyFile)
+						fresh, err = OpenVault(v.Name, v.Path, pulled, v.Password, v.KeyFile)
 					}
 				}
 				fyne.Do(func() {
@@ -199,6 +250,7 @@ func (a *App) syncVault(v *Vault, done func(error)) {
 					if err == nil && fresh != nil && v.changeGen == pullGen {
 						v.replaceFrom(fresh)
 						v.Rev = newRev
+						a.cacheRemote(remote, pulled, newRev, false)
 						a.rebind()
 					}
 					finish(err)
@@ -238,6 +290,7 @@ func (a *App) syncVault(v *Vault, done func(error)) {
 					return
 				}
 				v.Rev, v.Created = newRev, false
+				a.cacheRemote(remote, data, newRev, v.changeGen != gen)
 				// An edit made while the upload ran is not in it, so the file stays changed.
 				if v.changeGen == gen {
 					v.saved()

@@ -113,6 +113,7 @@ func (a *App) forgetLast(f lastFile) {
 	}
 	if f.URL != "" {
 		a.fa.Preferences().RemoveValue(davPassPref(f.URL, f.User))
+		a.fa.Preferences().RemoveValue(davCachePref(f.URL, f.User))
 	}
 	a.disableBio(f.Name)
 }
@@ -136,6 +137,20 @@ func (a *App) askForgetLast(f lastFile, done func()) {
 
 // storeAfterChange saves a changed vault in the app storage a little later, so that a reload does not lose it.
 func (a *App) storeAfterChange(v *Vault) {
+	if v.Remote != nil {
+		v.storeGen++
+		gen := v.storeGen
+		time.AfterFunc(3*time.Second, func() {
+			fyne.Do(func() {
+				if v.storeGen == gen && v.Remote != nil && a.hasVault(v) {
+					if data, err := v.Encode(); err == nil {
+						a.cacheRemote(*v.Remote, data, v.Rev, v.Modified)
+					}
+				}
+			})
+		})
+		return
+	}
 	if !a.cacheable(v) {
 		return
 	}
