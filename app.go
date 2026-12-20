@@ -32,8 +32,10 @@ type lastFile struct {
 
 // App holds the state shared by every view.
 type App struct {
-	fa  fyne.App
-	win fyne.Window
+	// noted describes what the notification of the selected entry shows.
+	noted string
+	fa    fyne.App
+	win   fyne.Window
 
 	vaults []*Vault
 	last   []lastFile
@@ -78,6 +80,9 @@ type App struct {
 
 func newApp(fa fyne.App, win fyne.Window) *App {
 	a := &App{fa: fa, win: win, opts: defaultSearch(), sortBy: "title", menuW: menuWidth, listW: listWidth}
+	noteApp.Lock()
+	noteApp.a = a
+	noteApp.Unlock()
 	if w := fa.Preferences().Int("menuViewWidth"); w >= 130 && w <= 300 {
 		a.menuW = float32(w)
 	}
@@ -161,6 +166,7 @@ func (a *App) updateScreens() {
 	if a.shell != nil {
 		a.shell.Refresh()
 	}
+	a.syncNotification()
 }
 
 // toast shows a short message above the footer. It is part of the window, not an overlay, because removing an
@@ -198,7 +204,7 @@ func (a *App) copyText(text, what string) {
 	if text == "" {
 		return
 	}
-	a.fa.Clipboard().SetContent(text)
+	a.setClipboard(text, what == "Password" || what == "One-time code")
 	// KeeWeb says "Copied", with the seconds when the clipboard is cleared later.
 	msg := "Copied"
 	if secs := a.fa.Preferences().Int("clipboardSeconds"); secs > 0 && !isWeb() && !fyne.CurrentDevice().IsMobile() {

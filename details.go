@@ -114,6 +114,7 @@ func (d *detailsView) show(e *Entry) {
 		d.pendingEdit = ""
 	}
 	d.entry = e
+	defer d.a.syncNotification()
 	d.holder.Objects = nil
 	if e == nil {
 		d.holder.Hide()
@@ -1108,10 +1109,22 @@ func (d *detailsView) otpField(e *Entry, key string) fyne.CanvasObject {
 		time.AfterFunc(time.Second, func() { fyne.Do(tick) })
 	}
 	time.AfterFunc(time.Second, func() { fyne.Do(tick) })
+	// The stopwatch next to the code runs smoothly, so it has its own faster loop.
+	clock := newOtpClock()
+	var run func()
+	run = func() {
+		if d.otpGen != gen || d.entry != e || index() < 0 {
+			return
+		}
+		s := spec()
+		clock.set(totpLeft(s, time.Now()), time.Duration(totpPeriod(s))*time.Second)
+		time.AfterFunc(80*time.Millisecond, func() { fyne.Do(run) })
+	}
+	run()
 	return container.New(fieldLayout{}, d.label("One-time code", func() string {
 		c, _ := totpCode(spec(), time.Now())
 		return c
-	}), box)
+	}), container.NewBorder(nil, nil, nil, container.NewCenter(clock), box))
 }
 
 // middleLayout gives its child at least H of height and centers it, like the 35 px field rows of KeeWeb on a phone.

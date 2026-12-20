@@ -2,6 +2,7 @@ package main
 
 import (
 	"image/color"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -19,6 +20,9 @@ type menuView struct {
 	bg     *canvas.Rectangle
 	inner  *fyne.Container
 	colors bool
+	// lastGroup and lastTap tell two quick taps on a group.
+	lastGroup *Group
+	lastTap   time.Time
 	// targets are the lines that something can be dropped on.
 	targets []dropTarget
 }
@@ -132,14 +136,17 @@ func (m *menuView) addGroup(box *fyne.Container, g *Group, depth int) {
 		icon = entryIconRes(g.IconID, "")
 	}
 	row := m.item(icon, g.Title(), sel, float32(depth)*12, func() {
-		a.setFilter(Filter{Kind: filterGroup, Group: g, Vault: g.Vault})
-	})
-	row.OnDouble = func() {
-		if len(g.Groups) > 0 {
+		// Two quick taps on a group open or close it. The rows are made again after a tap, so the menu keeps the time.
+		now := time.Now()
+		if m.lastGroup == g && now.Sub(m.lastTap) < 400*time.Millisecond && len(g.Groups) > 0 {
+			m.lastGroup = nil
 			g.Expanded = !g.Expanded
 			m.refresh()
+			return
 		}
-	}
+		m.lastGroup, m.lastTap = g, now
+		a.setFilter(Filter{Kind: filterGroup, Group: g, Vault: g.Vault})
+	})
 	if sel {
 		cog := newIconButton(theme.SettingsIcon(), nil)
 		cog.OnTap = func() { m.groupMenu(g, cog) }

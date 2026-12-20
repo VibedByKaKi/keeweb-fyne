@@ -97,8 +97,8 @@ jobs:
           cp -r "$tools" "$RUNNER_TEMP/fyne-tools"
           chmod -R u+w "$RUNNER_TEMP/fyne-tools"
           manifest="$RUNNER_TEMP/fyne-tools/cmd/fyne/internal/templates/data/AndroidManifest.xml"
-          sed -i 's#^\(\s*\)<uses-permission android:name="android.permission.INTERNET" />#&\n\1<uses-permission android:name="android.permission.USE_BIOMETRIC" />#' "$manifest"
-          grep -c USE_BIOMETRIC "$manifest"
+          sed -i 's#^\(\s*\)<uses-permission android:name="android.permission.INTERNET" />#&\n\1<uses-permission android:name="android.permission.USE_BIOMETRIC" />\n\1<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />#' "$manifest"
+          grep -c "USE_BIOMETRIC\|POST_NOTIFICATIONS" "$manifest"
           (cd "$RUNNER_TEMP/fyne-tools" && go build -o "$(go env GOPATH)/bin/fyne" ./cmd/fyne)
       - name: Build
         run: |
@@ -117,7 +117,7 @@ jobs:
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           platform=$(ls -d "$ANDROID_HOME"/platforms/android-[0-9]* | sort -V | tail -1)
           mkdir -p bio/classes bio/dex
-          javac -source 8 -target 8 -Xlint:-options -cp "$platform/android.jar" -d bio/classes android/dev/kaki/keeweb/Bio.java
+          javac -source 8 -target 8 -Xlint:-options -cp "$platform/android.jar" -d bio/classes android/dev/kaki/keeweb/*.java
           "$bt/d8" --lib "$platform/android.jar" --output bio/dex bio/classes/dev/kaki/keeweb/*.class
           mv bio/dex/classes.dex bio/dex/classes2.dex
           apk=$(ls *.apk | head -1)

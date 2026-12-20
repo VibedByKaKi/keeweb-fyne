@@ -33,7 +33,6 @@ type tapRow struct {
 	OnTap    func()
 	OnSecond func(pos fyne.Position)
 	OnHover  func(in bool)
-	OnDouble func()
 	// OnDrag and OnDragEnd are called while the row is dragged, on a desktop.
 	OnDrag    func(*fyne.DragEvent)
 	OnDragEnd func()
@@ -69,11 +68,8 @@ func (r *tapRow) Tapped(e *fyne.PointEvent) {
 	}
 }
 
-func (r *tapRow) DoubleTapped(*fyne.PointEvent) {
-	if r.OnDouble != nil {
-		r.OnDouble()
-	}
-}
+// The row is not DoubleTappable on purpose. On a phone Fyne holds every tap on such a widget back for 300 ms, and drops
+// a tap on another widget that comes in that time, so the second of two quick copies did nothing.
 
 func (r *tapRow) TappedSecondary(e *fyne.PointEvent) {
 	markActive()
