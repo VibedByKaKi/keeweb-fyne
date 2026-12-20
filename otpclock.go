@@ -53,8 +53,7 @@ func (clockLayout) MinSize([]fyne.CanvasObject) fyne.Size {
 func (clockLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	for _, a := range objs[:2] {
 		a.Resize(size)
-		// An arc is placed by its center.
-		a.Move(fyne.NewPos(size.Width/2, size.Height/2))
+		a.Move(fyne.NewPos(0, 0))
 	}
 	ts := objs[2].MinSize()
 	objs[2].Resize(ts)
