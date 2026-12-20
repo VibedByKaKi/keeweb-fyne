@@ -9,6 +9,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
 )
 
@@ -32,15 +33,33 @@ func totpLeft(spec string, now time.Time) time.Duration {
 }
 
 // otpClock is a stopwatch: a ring that empties clockwise while the code lasts, with the seconds left in the middle.
+// Only the Container goes into the window, because Fyne draws the children of a *fyne.Container and of nothing else.
 type otpClock struct {
-	fyne.CanvasObject
+	*fyne.Container
 	track *canvas.Arc
 	ring  *canvas.Arc
 	text  *canvas.Text
-	box   *fyne.Container
 }
 
 const otpClockSize = 30
+
+// clockLayout keeps the ring and the seconds at the middle of a square.
+type clockLayout struct{}
+
+func (clockLayout) MinSize([]fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(otpClockSize, otpClockSize)
+}
+
+func (clockLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	for _, a := range objs[:2] {
+		a.Resize(size)
+		// An arc is placed by its center.
+		a.Move(fyne.NewPos(size.Width/2, size.Height/2))
+	}
+	ts := objs[2].MinSize()
+	objs[2].Resize(ts)
+	objs[2].Move(fyne.NewPos((size.Width-ts.Width)/2, (size.Height-ts.Height)/2))
+}
 
 func newOtpClock() *otpClock {
 	c := &otpClock{
@@ -50,17 +69,12 @@ func newOtpClock() *otpClock {
 	}
 	c.text.TextSize = 11
 	c.text.Alignment = fyne.TextAlignCenter
-	c.box = fyne.NewContainerWithoutLayout(c.track, c.ring, c.text)
-	c.box.Resize(fyne.NewSize(otpClockSize, otpClockSize))
-	c.CanvasObject = c.box
+	c.Container = container.New(clockLayout{}, c.track, c.ring, c.text)
 	return c
 }
 
-func (c *otpClock) MinSize() fyne.Size { return fyne.NewSize(otpClockSize, otpClockSize) }
-
 // set draws the clock for a code that has left of its period.
 func (c *otpClock) set(left, period time.Duration) {
-	c.layout()
 	frac := float32(left) / float32(period)
 	if frac < 0 {
 		frac = 0
@@ -80,18 +94,5 @@ func (c *otpClock) set(left, period time.Duration) {
 	c.text.Color = fg
 	// The seconds count down from the whole period to 1, as a stopwatch does.
 	c.text.Text = strconv.Itoa(int((left + time.Second - 1) / time.Second))
-	c.text.Refresh()
-	c.track.Refresh()
-	c.ring.Refresh()
-}
-
-func (c *otpClock) layout() {
-	size := fyne.NewSize(otpClockSize, otpClockSize)
-	for _, a := range []*canvas.Arc{c.track, c.ring} {
-		a.Resize(size)
-		a.Move(fyne.NewPos(otpClockSize/2, otpClockSize/2))
-	}
-	ts := c.text.MinSize()
-	c.text.Resize(ts)
-	c.text.Move(fyne.NewPos((otpClockSize-ts.Width)/2, (otpClockSize-ts.Height)/2))
+	c.Container.Refresh()
 }

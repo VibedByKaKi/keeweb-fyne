@@ -1124,7 +1124,7 @@ func (d *detailsView) otpField(e *Entry, key string) fyne.CanvasObject {
 	return container.New(fieldLayout{}, d.label("One-time code", func() string {
 		c, _ := totpCode(spec(), time.Now())
 		return c
-	}), container.NewBorder(nil, nil, nil, container.NewCenter(clock), box))
+	}), container.NewBorder(nil, nil, nil, container.NewCenter(clock.Container), box))
 }
 
 // middleLayout gives its child at least H of height and centers it, like the 35 px field rows of KeeWeb on a phone.
