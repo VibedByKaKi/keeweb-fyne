@@ -32,6 +32,9 @@ type lastFile struct {
 
 // App holds the state shared by every view.
 type App struct {
+	// popups are the open popups that sit at a spot of the window, and lastSize is the window size they were placed for.
+	popups   []*widget.PopUp
+	lastSize fyne.Size
 	// noted describes what the notification of the selected entry shows.
 	noted string
 	fa    fyne.App
@@ -186,12 +189,40 @@ func (a *App) toast(msg string) {
 	})
 }
 
+// trackPopup remembers a popup that sits at a spot of the window, so that a resize of the window can close it.
+func (a *App) trackPopup(p *widget.PopUp) { a.popups = append(a.popups, p) }
+
+// sizeChanged closes the menus and popups when the window gets another size. They keep the position they had, which is
+// outside the window or on the wrong thing afterwards, and the first click would only be used to dismiss them.
+func (a *App) sizeChanged(size fyne.Size) {
+	if a.lastSize == size {
+		return
+	}
+	first := a.lastSize == fyne.Size{}
+	a.lastSize = size
+	if first {
+		return
+	}
+	later(func() {
+		for _, p := range a.popups {
+			p.Hide()
+		}
+		a.popups = nil
+		for _, o := range a.win.Canvas().Overlays().List() {
+			if m, ok := o.(*widget.PopUpMenu); ok {
+				m.Hide()
+			}
+		}
+	})
+}
+
 // toastLayout puts the message in the middle, above the footer.
 type toastLayout struct{ a *App }
 
 func (toastLayout) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
 
 func (l toastLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	l.a.sizeChanged(size)
 	ms := objs[0].MinSize()
 	if ms.Width > size.Width-24 {
 		ms.Width = size.Width - 24

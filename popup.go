@@ -55,6 +55,7 @@ func (a *App) showDropdown(anchor fyne.CanvasObject, rows []popupRow) {
 	}
 	content := container.NewStack(canvas.NewRectangle(theme.Color(theme.ColorNameMenuBackground)), container.New(layout.NewCustomPaddedLayout(6, 6, 6, 6), box))
 	pop = widget.NewPopUp(content, a.win.Canvas())
+	a.trackPopup(pop)
 	min := content.MinSize()
 	w := fyne.Max(240, min.Width)
 	size := a.win.Canvas().Size()

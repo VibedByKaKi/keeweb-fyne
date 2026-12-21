@@ -160,6 +160,7 @@ func (a *App) generatorFor(anchor fyne.CanvasObject, current string, use func(st
 	card.StrokeWidth = 1
 	content := container.NewStack(card, container.NewThemeOverride(body, compactTheme{}))
 	pop = widget.NewPopUp(content, a.win.Canvas())
+	a.trackPopup(pop)
 	pop.Resize(fyne.NewSize(genWidth, content.MinSize().Height))
 	size := a.win.Canvas().Size()
 	switch {

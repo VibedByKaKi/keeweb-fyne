@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
@@ -507,5 +508,23 @@ func TestEnableSearchingInAGroup(t *testing.T) {
 	parent.setSearching(true)
 	if parent.Searching != nil {
 		t.Fatal("turning it on again did not go back to inheriting")
+	}
+}
+
+// A popup keeps its place when the window is resized, so it goes instead of eating the next click.
+func TestResizeClosesPopups(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	a.openScreen.openDemo()
+	a.generatorFor(nil, "", func(string) {})
+	if len(a.win.Canvas().Overlays().List()) == 0 {
+		t.Fatal("the generator did not open")
+	}
+	a.win.Resize(fyne.NewSize(700, 600))
+	deadline := time.Now().Add(2 * time.Second)
+	for len(a.win.Canvas().Overlays().List()) > 0 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n := len(a.win.Canvas().Overlays().List()); n != 0 {
+		t.Fatalf("%d popups after the resize", n)
 	}
 }
