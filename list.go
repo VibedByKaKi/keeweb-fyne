@@ -592,6 +592,12 @@ func (b bareInput) Color(name fyne.ThemeColorName, v fyne.ThemeVariant) color.Co
 	switch name {
 	case theme.ColorNameInputBackground, theme.ColorNameInputBorder, theme.ColorNameFocus:
 		return color.Transparent
+	case theme.ColorNamePrimary:
+		// The entry draws its border in this color while it has the focus. The blinking caret takes its color from the
+		// theme of the app, so the border can go. Without the blinking, the caret uses this color and has to stay.
+		if fyne.CurrentApp().Settings().ShowAnimations() {
+			return color.Transparent
+		}
 	}
 	return b.cur().Color(name, v)
 }
