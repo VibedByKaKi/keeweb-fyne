@@ -504,6 +504,8 @@ func (s *openScreen) openSelected() {
 			s.busy = false
 			s.setEnter(iconEnter)
 			s.pass.Enable()
+			// The password field is about to go, and the keyboard of a phone would stay up for it.
+			s.a.win.Canvas().Unfocus()
 			switch {
 			case f.web != nil:
 				s.a.rememberRemote(v.Name, *f.web)

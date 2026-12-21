@@ -452,3 +452,51 @@ func TestReturnFromTheGroupPageHidesIt(t *testing.T) {
 		}
 	}
 }
+
+// The setting "Enable searching entries in this group" works like in KeeWeb: a group takes the setting of its parent
+// unless it has its own, the checkbox shows what applies, and the entries of a group that is off stay out of All Items.
+func TestEnableSearchingInAGroup(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	a.openScreen.openDemo()
+	v := a.vaults[0]
+	var parent *Group
+	for _, g := range v.Root.Groups {
+		if len(g.Entries) > 0 && !g.Trash {
+			parent = g
+			break
+		}
+	}
+	if parent == nil {
+		t.Fatal("no group with entries")
+	}
+	count := func() int { return len(a.visibleEntries()) }
+	before := count()
+	parent.setSearching(false)
+	if parent.Searching == nil || *parent.Searching {
+		t.Fatal("the group does not keep its own setting")
+	}
+	a.list.refresh()
+	if count() != before-len(parent.Entries) {
+		t.Fatalf("%d entries listed after the group went off, %d before, %d in the group", count(), before, len(parent.Entries))
+	}
+	a.setFilter(Filter{Kind: filterGroup, Group: parent, Vault: v})
+	if got := len(a.visibleEntries()); got < len(parent.Entries) {
+		t.Fatalf("the group that is shown lists %d of its %d entries", got, len(parent.Entries))
+	}
+	child := &Group{Parent: parent, Vault: v}
+	if child.searchEnabled() || !child.searchOff(nil) {
+		t.Fatal("a child of a group that is off is on")
+	}
+	child.setSearching(false)
+	if child.Searching != nil {
+		t.Fatal("a value that the parent gives was written")
+	}
+	child.setSearching(true)
+	if child.Searching == nil || !*child.Searching {
+		t.Fatal("a value that differs from the parent was not written")
+	}
+	parent.setSearching(true)
+	if parent.Searching != nil {
+		t.Fatal("turning it on again did not go back to inheriting")
+	}
+}

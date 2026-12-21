@@ -415,7 +415,9 @@ func (d *detailsView) iconGrid(e *Entry) fyne.CanvasObject {
 }
 
 // label is the clickable field name, which copies the value like in KeeWeb.
-func (d *detailsView) label(text string, copyValue func() string) fyne.CanvasObject {
+//
+// A custom field passes rename, which a long press on a phone, or a right click, runs to edit the name.
+func (d *detailsView) label(text string, copyValue func() string, rename ...func()) fyne.CanvasObject {
 	var content fyne.CanvasObject
 	// On a phone a long name goes on a second line, as in KeeWeb, instead of being cut.
 	if lines := wrapWords(text, fieldLabelW-10, theme.TextSize()); d.a.isMobile() && len(lines) > 1 {
@@ -439,6 +441,9 @@ func (d *detailsView) label(text string, copyValue func() string) fyne.CanvasObj
 	})
 	r.NoHover = true
 	r.Pad = fyne.NewSize(4, 0)
+	if len(rename) > 0 {
+		r.OnSecond = func(fyne.Position) { rename[0]() }
+	}
 	return r
 }
 
@@ -725,6 +730,7 @@ func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
 	gen := newIconButton(iconBolt, nil)
 	gen.Pad = 2
 	gen.Hide()
+	genOpen := false
 	box, _, valueRow := d.valueBox(e, e.Password, false, true, shown, func(v string) {
 		before := d.issueFor(e)
 		e.Password = v
@@ -738,11 +744,34 @@ func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
 	}, nil, func(on bool) {
 		if on {
 			gen.Show()
-		} else {
-			gen.Hide()
+			return
 		}
+		// Pressing the button takes the focus from the field before the press ends, so the button stays a moment to
+		// receive it. It also stays while the generator is open.
+		time.AfterFunc(600*time.Millisecond, func() {
+			fyne.Do(func() {
+				if !genOpen {
+					gen.Hide()
+				}
+			})
+		})
 	})
 	gen.OnTap = func() {
+		genOpen = true
+		var watch func()
+		watch = func() {
+			time.AfterFunc(400*time.Millisecond, func() {
+				fyne.Do(func() {
+					if d.a.win.Canvas().Overlays().Top() != nil {
+						watch()
+						return
+					}
+					genOpen = false
+					gen.Hide()
+				})
+			})
+		}
+		watch()
 		d.a.generatorFor(gen, e.Password, func(p string) {
 			e.Password = p
 			d.touch(e)
@@ -750,7 +779,7 @@ func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
 		})
 	}
 	opts := d.optionsButton("Password", func() string { return e.Password }, true, valueRow)
-	return container.New(fieldLayout{}, d.label("Password", func() string { return e.Password }), container.NewBorder(nil, nil, nil, container.NewHBox(opts, gen), box))
+	return container.New(fieldLayout{}, d.label("Password", func() string { return e.Password }), container.NewBorder(nil, nil, nil, container.NewVBox(container.NewHBox(opts, gen)), box))
 }
 
 func (d *detailsView) expiresField(e *Entry) fyne.CanvasObject {
@@ -844,6 +873,20 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 		}
 		return e.Custom[i].Value
 	}
+	rename := func() {
+		if i >= len(e.Custom) {
+			return
+		}
+		d.a.promptText("Rename field", "Name", e.Custom[i].Key, func(name string) {
+			name = strings.TrimSpace(name)
+			if name == "" || name == e.Custom[i].Key {
+				return
+			}
+			e.Custom[i].Key = nextFieldName(e, name)
+			d.touch(e)
+			d.show(e)
+		})
+	}
 	custom := func() []popupRow {
 		if i >= len(e.Custom) {
 			return nil
@@ -858,21 +901,11 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 				d.touch(e)
 				d.show(e)
 			}},
-			{Icon: widget.NewIcon(theme.DocumentCreateIcon()), Text: "Rename", Action: func() {
-				d.a.promptText("Rename field", "Name", e.Custom[i].Key, func(name string) {
-					name = strings.TrimSpace(name)
-					if name == "" || name == e.Custom[i].Key {
-						return
-					}
-					e.Custom[i].Key = nextFieldName(e, name)
-					d.touch(e)
-					d.show(e)
-				})
-			}},
+			{Icon: widget.NewIcon(theme.DocumentCreateIcon()), Text: "Rename", Action: rename},
 		}
 	}
 	opts := d.optionsButton(f.Key, current, f.Protected, valueRow, custom)
-	return container.New(fieldLayout{}, d.label(f.Key, current), container.NewBorder(nil, nil, nil, opts, box))
+	return container.New(fieldLayout{}, d.label(f.Key, current, rename), container.NewBorder(nil, nil, nil, opts, box))
 }
 
 func (d *detailsView) addField(e *Entry) fyne.CanvasObject {

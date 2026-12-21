@@ -78,12 +78,13 @@ func (p *groupPanel) refresh() {
 		name.Disable()
 	}
 	search := widget.NewCheck("Enable searching entries in this group", func(v bool) {
-		g.NoSearch = !v
+		g.setSearching(v)
 		g.Vault.setModified()
+		a.list.refresh()
 		g.Modified = time.Now()
 		a.foot.refresh()
 	})
-	search.SetChecked(!g.NoSearch)
+	search.SetChecked(g.searchEnabled())
 	if readonly {
 		search.Disable()
 	}

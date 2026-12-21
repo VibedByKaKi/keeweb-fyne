@@ -597,12 +597,9 @@ func (b bareInput) Color(name fyne.ThemeColorName, v fyne.ThemeVariant) color.Co
 }
 func (b bareInput) Font(s fyne.TextStyle) fyne.Resource     { return b.cur().Font(s) }
 func (b bareInput) Icon(i fyne.ThemeIconName) fyne.Resource { return b.cur().Icon(i) }
-func (b bareInput) Size(s fyne.ThemeSizeName) float32 {
-	if s == theme.SizeNameInputBorder {
-		return 0
-	}
-	return b.cur().Size(s)
-}
+
+// The size of the input border is the width of the caret, so it stays as the theme has it, and only the colors hide the box.
+func (b bareInput) Size(s fyne.ThemeSizeName) float32 { return b.cur().Size(s) }
 
 // rowPad pads the content of a row: 12 px from the left edge on a desktop, where the row has a margin of its own, and
 // 25 px on a phone, where the row is as wide as the screen.

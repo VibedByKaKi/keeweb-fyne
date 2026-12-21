@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -49,12 +48,7 @@ func (w WebDAV) request(method, target string, body []byte, header map[string]st
 	if body != nil {
 		req.Header.Set("Content-Type", "application/octet-stream")
 	}
-	// A server that does not connect or answer within 10 seconds fails then. A long transfer may take the 30 seconds.
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.DialContext = (&net.Dialer{Timeout: serverWait}).DialContext
-	tr.TLSHandshakeTimeout = serverWait
-	tr.ResponseHeaderTimeout = serverWait
-	client := &http.Client{Timeout: 30 * time.Second, Transport: tr}
+	client := newServerClient()
 	res, err := client.Do(req)
 	if err != nil && strings.Contains(err.Error(), "Failed to fetch") {
 		// The browser reports every blocked or failed request this way.

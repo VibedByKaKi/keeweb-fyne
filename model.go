@@ -96,7 +96,9 @@ type Group struct {
 	Created  time.Time
 	Modified time.Time
 	Expanded bool
-	NoSearch bool
+	// Searching is the setting "Enable searching entries in this group". nil means that the group takes the one of its
+	// parent, which is how KeeWeb keeps it.
+	Searching *bool
 }
 
 func (g *Group) ID() string { return fmt.Sprintf("%x", g.uuid[:]) }
@@ -234,7 +236,11 @@ func (v *Vault) findGroup(g *Group, id gokeepasslib.UUID) *Group {
 func (v *Vault) readGroup(raw gokeepasslib.Group, parent *Group) *Group {
 	g := &Group{raw: raw, uuid: raw.UUID, Vault: v, Parent: parent, Name: raw.Name, IconID: int(raw.IconID),
 		Created: timeOf(raw.Times.CreationTime), Modified: timeOf(raw.Times.LastModificationTime), Expanded: raw.IsExpanded.Bool,
-		NoSearch: raw.EnableSearching.Valid && !raw.EnableSearching.Bool}
+	}
+	if raw.EnableSearching.Valid {
+		on := raw.EnableSearching.Bool
+		g.Searching = &on
+	}
 	for i := range raw.Entries {
 		g.Entries = append(g.Entries, v.readEntry(raw.Entries[i], g))
 	}
@@ -605,11 +611,9 @@ func (g *Group) build() gokeepasslib.Group {
 	out.IsExpanded = w.NewBoolWrapper(g.Expanded)
 	out.DefaultAutoTypeSequence = g.raw.DefaultAutoTypeSequence
 	out.EnableAutoType = g.raw.EnableAutoType
-	out.EnableSearching = g.raw.EnableSearching
-	if g.NoSearch {
-		out.EnableSearching = w.NewNullableBoolWrapper(false)
-	} else if g.raw.EnableSearching.Valid {
-		out.EnableSearching = w.NewNullableBoolWrapper(true)
+	out.EnableSearching = w.NullableBoolWrapper{}
+	if g.Searching != nil {
+		out.EnableSearching = w.NewNullableBoolWrapper(*g.Searching)
 	}
 	out.LastTopVisibleEntry = g.raw.LastTopVisibleEntry
 	out.CustomData = g.raw.CustomData
@@ -869,10 +873,37 @@ func historyCount(raw gokeepasslib.Entry) int {
 	return n
 }
 
-// searchOff reports whether the group, or one above it, is excluded from the search.
-func (g *Group) searchOff() bool {
+// searchEnabled is what the checkbox of the group shows: the setting of the nearest group that has one, and on when
+// none has.
+func (g *Group) searchEnabled() bool {
 	for x := g; x != nil; x = x.Parent {
-		if x.NoSearch {
+		if x.Searching != nil {
+			return *x.Searching
+		}
+	}
+	return true
+}
+
+// setSearching sets the checkbox of the group. A value that the parent already gives is not written, so the group goes
+// on taking the setting of its parent, as in KeeWeb.
+func (g *Group) setSearching(on bool) {
+	inherited := true
+	if g.Parent != nil {
+		inherited = g.Parent.searchEnabled()
+	}
+	if on == inherited {
+		g.Searching = nil
+		return
+	}
+	g.Searching = &on
+}
+
+// searchOff reports whether the entries of the group are left out of All Items, tags, colors and the search, because the
+// group or one between it and top has the setting off. top is the group that is shown, which is always listed, or nil.
+// The top group of a file has no such setting.
+func (g *Group) searchOff(top *Group) bool {
+	for x := g; x != nil && x != top && x.Parent != nil; x = x.Parent {
+		if x.Searching != nil && !*x.Searching {
 			return true
 		}
 	}

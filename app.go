@@ -453,7 +453,14 @@ func (a *App) visibleEntries() []*Entry {
 			if a.filter.Kind == filterGroup && a.fa.Preferences().Bool("hideSubgroups") && e.Group != a.filter.Group {
 				continue
 			}
-			if a.query != "" && (e.Group.searchOff() || !a.searchOptions().match(e, a.query)) {
+			var top *Group
+			if a.filter.Kind == filterGroup {
+				top = a.filter.Group
+			}
+			if a.filter.Kind != filterTrash && e.Group.searchOff(top) {
+				continue
+			}
+			if a.query != "" && !a.searchOptions().match(e, a.query) {
 				continue
 			}
 			out = append(out, e)
