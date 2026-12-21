@@ -471,13 +471,22 @@ func TestEnableSearchingInAGroup(t *testing.T) {
 	}
 	count := func() int { return len(a.visibleEntries()) }
 	before := count()
+	// The whole branch goes out, which is what KeeWeb does.
+	inBranch := 0
+	for _, e := range v.AllEntries() {
+		for g := e.Group; g != nil; g = g.Parent {
+			if g == parent {
+				inBranch++
+			}
+		}
+	}
 	parent.setSearching(false)
 	if parent.Searching == nil || *parent.Searching {
 		t.Fatal("the group does not keep its own setting")
 	}
 	a.list.refresh()
-	if count() != before-len(parent.Entries) {
-		t.Fatalf("%d entries listed after the group went off, %d before, %d in the group", count(), before, len(parent.Entries))
+	if count() != before-inBranch {
+		t.Fatalf("%d entries listed after the group went off, %d before, %d in the branch", count(), before, inBranch)
 	}
 	a.setFilter(Filter{Kind: filterGroup, Group: parent, Vault: v})
 	if got := len(a.visibleEntries()); got < len(parent.Entries) {
