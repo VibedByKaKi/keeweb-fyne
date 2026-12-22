@@ -535,8 +535,6 @@ func TestBackToListAfterResizingToAPhone(t *testing.T) {
 	a := newTestApp(t, 1280, 800)
 	a.openScreen.openDemo()
 	a.selectEntry(a.vaults[0].AllEntries()[0])
-	a.win.Resize(fyne.NewSize(400, 800))
-	deadline := time.Now().Add(2 * time.Second)
 	found := func() bool {
 		var seen bool
 		var walk func(o fyne.CanvasObject)
@@ -544,7 +542,7 @@ func TestBackToListAfterResizingToAPhone(t *testing.T) {
 			if !o.Visible() {
 				return
 			}
-			if l, ok := o.(*widget.Label); ok && l.Text == "back to list" {
+			if l, ok := o.(*widget.Label); ok && l.Text == "back to list" && l.Size().Width > 0 {
 				seen = true
 			}
 			if c, ok := o.(*fyne.Container); ok {
@@ -565,9 +563,10 @@ func TestBackToListAfterResizingToAPhone(t *testing.T) {
 		walk(a.det.holder)
 		return seen
 	}
-	for !found() && time.Now().Before(deadline) {
-		time.Sleep(50 * time.Millisecond)
+	if found() {
+		t.Fatal("back to list on a desktop")
 	}
+	a.win.Resize(fyne.NewSize(400, 800))
 	if !found() {
 		t.Fatal("no back to list after the resize")
 	}

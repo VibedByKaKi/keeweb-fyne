@@ -35,7 +35,6 @@ type App struct {
 	// popups are the open popups that sit at a spot of the window, and lastSize is the window size they were placed for.
 	popups   []*widget.PopUp
 	lastSize fyne.Size
-	phone    bool
 	// noted describes what the notification of the selected entry shows.
 	noted string
 	fa    fyne.App
@@ -201,20 +200,12 @@ func (a *App) sizeChanged(size fyne.Size) {
 	}
 	first := a.lastSize == fyne.Size{}
 	a.lastSize = size
-	phone := size.Width <= mobileWidth
-	flipped := phone != a.phone
-	a.phone = phone
 	if first {
 		return
 	}
 	later(func() {
 		if fyne.CurrentApp() != a.fa {
 			return
-		}
-		// What the details show depends on the size class, such as the "back to list" link, which a phone needs, so they
-		// are drawn again when the window crosses the line.
-		if flipped && a.det.entry != nil && a.selected == a.det.entry {
-			a.det.show(a.det.entry)
 		}
 		for _, p := range a.popups {
 			p.Hide()

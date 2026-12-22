@@ -144,9 +144,6 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 		a.main.Refresh()
 	})
 	back.MinHeight = 36
-	if !a.isMobile() {
-		back.Hide()
-	}
 
 	inTrash := e.Group.Trash
 	colorBtn := newIconButton(entryColorIcon(e.Color), nil)
@@ -314,7 +311,7 @@ func (d *detailsView) build(e *Entry) fyne.CanvasObject {
 	}
 	buttons := container.NewBorder(nil, nil, del, nil, container.NewHBox(layout.NewSpacer(), att))
 
-	top := container.NewVBox(back, container.New(layout.NewCustomPaddedLayout(0, 9, 0, 0), header))
+	top := container.NewVBox(container.New(mobileOnly{a: a}, back), container.New(layout.NewCustomPaddedLayout(0, 9, 0, 0), header))
 	var pane fyne.CanvasObject = body
 	if d.pickingIcon {
 		pane = d.iconGrid(e)
