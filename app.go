@@ -86,6 +86,7 @@ func newApp(fa fyne.App, win fyne.Window) *App {
 	noteApp.Lock()
 	noteApp.a = a
 	noteApp.Unlock()
+	a.watchScale()
 	if w := fa.Preferences().Int("menuViewWidth"); w >= 130 && w <= 300 {
 		a.menuW = float32(w)
 	}
