@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 )
@@ -526,5 +527,48 @@ func TestResizeClosesPopups(t *testing.T) {
 	}
 	if n := len(a.win.Canvas().Overlays().List()); n != 0 {
 		t.Fatalf("%d popups after the resize", n)
+	}
+}
+
+// Resizing from a desktop to a phone size gives the details the "back to list" link.
+func TestBackToListAfterResizingToAPhone(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	a.openScreen.openDemo()
+	a.selectEntry(a.vaults[0].AllEntries()[0])
+	a.win.Resize(fyne.NewSize(400, 800))
+	deadline := time.Now().Add(2 * time.Second)
+	found := func() bool {
+		var seen bool
+		var walk func(o fyne.CanvasObject)
+		walk = func(o fyne.CanvasObject) {
+			if !o.Visible() {
+				return
+			}
+			if l, ok := o.(*widget.Label); ok && l.Text == "back to list" {
+				seen = true
+			}
+			if c, ok := o.(*fyne.Container); ok {
+				for _, x := range c.Objects {
+					walk(x)
+				}
+			}
+			if r, ok := o.(*tapRow); ok {
+				walk(r.content)
+			}
+			if sc, ok := o.(*container.Scroll); ok {
+				walk(sc.Content)
+			}
+			if sa, ok := o.(*secondaryArea); ok {
+				walk(sa.content)
+			}
+		}
+		walk(a.det.holder)
+		return seen
+	}
+	for !found() && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !found() {
+		t.Fatal("no back to list after the resize")
 	}
 }
