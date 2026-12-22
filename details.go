@@ -1135,7 +1135,7 @@ func (d *detailsView) otpField(e *Entry, key string) fyne.CanvasObject {
 	gen := d.otpGen
 	var tick func()
 	tick = func() {
-		if d.otpGen != gen || d.entry != e || index() < 0 {
+		if d.otpGen != gen || d.entry != e || index() < 0 || fyne.CurrentApp() != d.a.fa {
 			return
 		}
 		redraw()
@@ -1146,7 +1146,7 @@ func (d *detailsView) otpField(e *Entry, key string) fyne.CanvasObject {
 	clock := newOtpClock()
 	var run func()
 	run = func() {
-		if d.otpGen != gen || d.entry != e || index() < 0 {
+		if d.otpGen != gen || d.entry != e || index() < 0 || fyne.CurrentApp() != d.a.fa {
 			return
 		}
 		s := spec()
