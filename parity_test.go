@@ -542,7 +542,7 @@ func TestBackToListAfterResizingToAPhone(t *testing.T) {
 			if !o.Visible() {
 				return
 			}
-			if l, ok := o.(*widget.Label); ok && l.Text == "back to list" && l.Size().Width > 0 {
+			if r, ok := o.(*tapRow); ok && r.MinHeight == 36 && r.Size().Width > 0 {
 				seen = true
 			}
 			if c, ok := o.(*fyne.Container); ok {
