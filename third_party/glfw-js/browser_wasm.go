@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"runtime"
 	"syscall/js"
+	"time"
 )
 
 const (
@@ -304,9 +306,14 @@ func CreateWindow(_, _ int, title string, monitor *Monitor, share *Window) (*Win
 		return nil
 	}))
 
-	// A finger acts as the left button of a mouse: a press where it lands, moves while it drags, and a release where it
-	// lifts. The browser makes mouse events for a tap only, so a drag, which scrolls a list, needs this.
-	var touchID = -1
+	// A finger that stays where it landed is a click of the left button, and one that moves scrolls what is under it, as
+	// the wheel does. The browser makes mouse events for a tap only, so a drag, which scrolls a list, needs this.
+	var (
+		touchID                  = -1
+		touchStartX, touchStartY float64
+		touchLastX, touchLastY   float64
+		touchScrolling           bool
+	)
 	touchAt := func(te js.Value, id int) (js.Value, bool) {
 		list := te.Get("changedTouches")
 		for i := 0; i < list.Length(); i++ {
@@ -316,30 +323,27 @@ func CreateWindow(_, _ int, title string, monitor *Monitor, share *Window) (*Win
 		}
 		return js.Value{}, false
 	}
-	touchMove := func(t js.Value) {
-		x, y := t.Get("clientX").Float()*w.devicePixelRatio, t.Get("clientY").Float()*w.devicePixelRatio
-		movementX, movementY := x-w.cursorPos[0], y-w.cursorPos[1]
-		w.cursorPos[0], w.cursorPos[1] = x, y
+	pointTo := func(x, y float64) {
+		movementX, movementY := (x-w.cursorPos[0])*w.devicePixelRatio, (y-w.cursorPos[1])*w.devicePixelRatio
+		w.cursorPos[0], w.cursorPos[1] = x*w.devicePixelRatio, y*w.devicePixelRatio
 		if w.cursorPosCallback != nil {
-			go w.cursorPosCallback(w, x, y)
+			go w.cursorPosCallback(w, w.cursorPos[0], w.cursorPos[1])
 		}
 		if w.mouseMovementCallback != nil {
-			go w.mouseMovementCallback(w, x, y, movementX, movementY)
+			go w.mouseMovementCallback(w, w.cursorPos[0], w.cursorPos[1], movementX, movementY)
 		}
 	}
 	passive := map[string]any{"passive": false}
 	addDocumentEventListener.Invoke("touchstart", newJsFuncFrom(func(this js.Value, args []js.Value) any {
 		te := args[0]
 		w.goFullscreenIfRequested()
-		if touchID >= 0 {
-			return nil
-		}
-		t := te.Get("changedTouches").Index(0)
-		touchID = t.Get("identifier").Int()
-		touchMove(t)
-		w.mouseButton[0] = Press
-		if w.mouseButtonCallback != nil {
-			go w.mouseButtonCallback(w, MouseButtonLeft, Press, 0)
+		if touchID < 0 {
+			t := te.Get("changedTouches").Index(0)
+			touchID = t.Get("identifier").Int()
+			touchStartX, touchStartY = t.Get("clientX").Float(), t.Get("clientY").Float()
+			touchLastX, touchLastY = touchStartX, touchStartY
+			touchScrolling = false
+			pointTo(touchStartX, touchStartY)
 		}
 		te.Call("preventDefault")
 		return nil
@@ -347,26 +351,47 @@ func CreateWindow(_, _ int, title string, monitor *Monitor, share *Window) (*Win
 	addDocumentEventListener.Invoke("touchmove", newJsFuncFrom(func(this js.Value, args []js.Value) any {
 		te := args[0]
 		if t, ok := touchAt(te, touchID); ok && touchID >= 0 {
-			touchMove(t)
-		}
-		te.Call("preventDefault")
-		return nil
-	}), passive)
-	touchEnd := newJsFuncFrom(func(this js.Value, args []js.Value) any {
-		te := args[0]
-		if t, ok := touchAt(te, touchID); ok && touchID >= 0 {
-			touchMove(t)
-			touchID = -1
-			w.mouseButton[0] = Release
-			if w.mouseButtonCallback != nil {
-				go w.mouseButtonCallback(w, MouseButtonLeft, Release, 0)
+			x, y := t.Get("clientX").Float(), t.Get("clientY").Float()
+			if !touchScrolling && math.Hypot(x-touchStartX, y-touchStartY) > 8 {
+				touchScrolling = true
+				touchLastX, touchLastY = x, y
+			}
+			if touchScrolling {
+				dx, dy := x-touchLastX, y-touchLastY
+				touchLastX, touchLastY = x, y
+				if w.scrollCallback != nil && (dx != 0 || dy != 0) {
+					go w.scrollCallback(w, dx, dy)
+				}
 			}
 		}
 		te.Call("preventDefault")
 		return nil
-	})
-	addDocumentEventListener.Invoke("touchend", touchEnd, passive)
-	addDocumentEventListener.Invoke("touchcancel", touchEnd, passive)
+	}), passive)
+	touchEnd := func(cancelled bool) js.Func {
+		return newJsFuncFrom(func(this js.Value, args []js.Value) any {
+			te := args[0]
+			if _, ok := touchAt(te, touchID); ok && touchID >= 0 {
+				touchID = -1
+				if !touchScrolling && !cancelled {
+					go func() {
+						w.mouseButton[0] = Press
+						if w.mouseButtonCallback != nil {
+							w.mouseButtonCallback(w, MouseButtonLeft, Press, 0)
+						}
+						time.Sleep(30 * time.Millisecond)
+						w.mouseButton[0] = Release
+						if w.mouseButtonCallback != nil {
+							w.mouseButtonCallback(w, MouseButtonLeft, Release, 0)
+						}
+					}()
+				}
+			}
+			te.Call("preventDefault")
+			return nil
+		})
+	}
+	addDocumentEventListener.Invoke("touchend", touchEnd(false), passive)
+	addDocumentEventListener.Invoke("touchcancel", touchEnd(true), passive)
 
 	addDocumentEventListener.Invoke("beforeUnload", newJsFuncFrom(func(this js.Value, args []js.Value) any {
 		if w.closeCallback != nil {
