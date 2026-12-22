@@ -16,6 +16,7 @@ import (
 func (a *App) watchScale() {
 	last := js.Global().Get("devicePixelRatio").Float()
 	js.Global().Call("addEventListener", "resize", js.FuncOf(func(js.Value, []js.Value) any {
+		js.Global().Get("console").Call("log", "kw: resize", js.Global().Get("devicePixelRatio").Float(), last)
 		if now := js.Global().Get("devicePixelRatio").Float(); now != last {
 			last = now
 			// The driver reads the new ratio in its own resize handler, so this waits for that.
@@ -23,6 +24,7 @@ func (a *App) watchScale() {
 				fyne.Do(func() {
 					s := a.fa.Settings()
 					s.SetTheme(s.Theme())
+					js.Global().Get("console").Call("log", "kw: settings applied")
 				})
 			})
 		}
