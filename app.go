@@ -679,7 +679,10 @@ func (l mobileOnly) MinSize(objs []fyne.CanvasObject) fyne.Size {
 
 func (l mobileOnly) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	objs[0].Move(fyne.NewPos(0, 0))
-	if !l.a.isMobile() {
+	mobile := l.a.isMobile()
+	// A child of no size is hidden too, since the painters draw an icon of no size as an empty image.
+	setVisible(objs[0], mobile)
+	if !mobile {
 		objs[0].Resize(fyne.NewSize(0, 0))
 		return
 	}
