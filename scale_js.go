@@ -22,9 +22,12 @@ func (a *App) watchScale() {
 			// The driver reads the new ratio in its own resize handler, so this waits for that.
 			time.AfterFunc(150*time.Millisecond, func() {
 				fyne.Do(func() {
+					c0 := a.win.Canvas()
+					js.Global().Get("console").Call("log", "kw: before", float64(c0.Scale()), float64(c0.Size().Width), float64(c0.Size().Height))
 					s := a.fa.Settings()
 					s.SetTheme(s.Theme())
-					js.Global().Get("console").Call("log", "kw: settings applied")
+					c := a.win.Canvas()
+					js.Global().Get("console").Call("log", "kw: settings applied", float64(c.Scale()), float64(c.Size().Width), float64(c.Size().Height))
 				})
 			})
 		}
