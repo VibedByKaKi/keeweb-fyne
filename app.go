@@ -208,6 +208,9 @@ func (a *App) sizeChanged(size fyne.Size) {
 		return
 	}
 	later(func() {
+		if fyne.CurrentApp() != a.fa {
+			return
+		}
 		// What the details show depends on the size class, such as the "back to list" link, which a phone needs, so they
 		// are drawn again when the window crosses the line.
 		if flipped && a.det.entry != nil && a.selected == a.det.entry {
