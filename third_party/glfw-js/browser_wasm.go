@@ -61,6 +61,11 @@ func CreateWindow(_, _ int, title string, monitor *Monitor, share *Window) (*Win
 	setProperty.Invoke("width", "100dvw")
 	setProperty.Invoke("height", "100vh")
 	setProperty.Invoke("height", "100dvh")
+	// A canvas is an inline element, which leaves a gap under it, so the page would scroll by a few pixels. A finger that
+	// drags on it belongs to the app, not to the page.
+	setProperty.Invoke("display", "block")
+	setProperty.Invoke("touch-action", "none")
+	body.Get("style").Call("setProperty", "overflow", "hidden")
 
 	document.Set("title", title)
 
@@ -282,18 +287,14 @@ func CreateWindow(_, _ int, title string, monitor *Monitor, share *Window) (*Win
 		deltaX := we.Get("deltaX").Float()
 		deltaY := we.Get("deltaY").Float()
 
-		var multiplier float64
-		/*
-			switch we.DeltaMode {
-			case dom.DeltaPixel:
-				multiplier = 0.1
-			case dom.DeltaLine:
-				multiplier = 1
-			default:
-				log.Println("unsupported WheelEvent.DeltaMode:", we.DeltaMode)
-				multiplier = 1
-			}*/
-		multiplier = 1
+		// Chrome counts in pixels, but Firefox gives lines or pages for a mouse wheel, which would scroll by a few pixels.
+		multiplier := 1.0
+		switch we.Get("deltaMode").Int() {
+		case 1:
+			multiplier = 40
+		case 2:
+			multiplier = w.canvas.Get("clientHeight").Float()
+		}
 
 		if w.scrollCallback != nil {
 			go w.scrollCallback(w, -deltaX*multiplier, -deltaY*multiplier)
@@ -303,35 +304,69 @@ func CreateWindow(_, _ int, title string, monitor *Monitor, share *Window) (*Win
 		return nil
 	}))
 
-	/*
-		// Hacky mouse-emulation-via-touch.
-		touchHandler := func(event dom.Event) {
-			w.goFullscreenIfRequested()
-
-			te := event.(*dom.TouchEvent)
-
-			touches := te.Get("touches")
-			if touches.Length() > 0 {
-				t := touches.Index(0)
-
-				if w.touches != nil && w.touches.Length() > 0 { // This event is a movement only if we previously had > 0 touch points.
-					if w.mouseMovementCallback != nil {
-						go w.mouseMovementCallback(w, t.Get("clientX").Float(), t.Get("clientY").Float(), t.Get("clientX").Float()-w.cursorPos[0], t.Get("clientY").Float()-w.cursorPos[1])
-					}
-				}
-
-				w.cursorPos[0], w.cursorPos[1] = t.Get("clientX").Float(), t.Get("clientY").Float()
-				if w.cursorPosCallback != nil {
-					go w.cursorPosCallback(w, w.cursorPos[0], w.cursorPos[1])
-				}
+	// A finger acts as the left button of a mouse: a press where it lands, moves while it drags, and a release where it
+	// lifts. The browser makes mouse events for a tap only, so a drag, which scrolls a list, needs this.
+	var touchID = -1
+	touchAt := func(te js.Value, id int) (js.Value, bool) {
+		list := te.Get("changedTouches")
+		for i := 0; i < list.Length(); i++ {
+			if t := list.Index(i); t.Get("identifier").Int() == id {
+				return t, true
 			}
-			w.touches = touches
-
-			te.PreventDefault()
 		}
-		document.AddEventListener("touchstart", false, touchHandler)
-		document.AddEventListener("touchmove", false, touchHandler)
-		document.AddEventListener("touchend", false, touchHandler)*/
+		return js.Value{}, false
+	}
+	touchMove := func(t js.Value) {
+		x, y := t.Get("clientX").Float()*w.devicePixelRatio, t.Get("clientY").Float()*w.devicePixelRatio
+		movementX, movementY := x-w.cursorPos[0], y-w.cursorPos[1]
+		w.cursorPos[0], w.cursorPos[1] = x, y
+		if w.cursorPosCallback != nil {
+			go w.cursorPosCallback(w, x, y)
+		}
+		if w.mouseMovementCallback != nil {
+			go w.mouseMovementCallback(w, x, y, movementX, movementY)
+		}
+	}
+	passive := map[string]any{"passive": false}
+	addDocumentEventListener.Invoke("touchstart", newJsFuncFrom(func(this js.Value, args []js.Value) any {
+		te := args[0]
+		w.goFullscreenIfRequested()
+		if touchID >= 0 {
+			return nil
+		}
+		t := te.Get("changedTouches").Index(0)
+		touchID = t.Get("identifier").Int()
+		touchMove(t)
+		w.mouseButton[0] = Press
+		if w.mouseButtonCallback != nil {
+			go w.mouseButtonCallback(w, MouseButtonLeft, Press, 0)
+		}
+		te.Call("preventDefault")
+		return nil
+	}), passive)
+	addDocumentEventListener.Invoke("touchmove", newJsFuncFrom(func(this js.Value, args []js.Value) any {
+		te := args[0]
+		if t, ok := touchAt(te, touchID); ok && touchID >= 0 {
+			touchMove(t)
+		}
+		te.Call("preventDefault")
+		return nil
+	}), passive)
+	touchEnd := newJsFuncFrom(func(this js.Value, args []js.Value) any {
+		te := args[0]
+		if t, ok := touchAt(te, touchID); ok && touchID >= 0 {
+			touchMove(t)
+			touchID = -1
+			w.mouseButton[0] = Release
+			if w.mouseButtonCallback != nil {
+				go w.mouseButtonCallback(w, MouseButtonLeft, Release, 0)
+			}
+		}
+		te.Call("preventDefault")
+		return nil
+	})
+	addDocumentEventListener.Invoke("touchend", touchEnd, passive)
+	addDocumentEventListener.Invoke("touchcancel", touchEnd, passive)
 
 	addDocumentEventListener.Invoke("beforeUnload", newJsFuncFrom(func(this js.Value, args []js.Value) any {
 		if w.closeCallback != nil {
@@ -386,8 +421,6 @@ type Window struct {
 	sizeCallback            SizeCallback
 	focusCallback           FocusCallback
 	closeCallback           CloseCallback
-
-	touches js.Value // Hacky mouse-emulation-via-touch.
 
 	eventHandlerCleanups  []func()
 	requestAnimationFrame js.Value
@@ -585,22 +618,6 @@ func (w *Window) GetKey(key Key) Action {
 func (w *Window) GetMouseButton(button MouseButton) Action {
 	if !(button >= 0 && button <= 2) {
 		panic(fmt.Errorf("button is out of range: %v", button))
-	}
-
-	// Hacky mouse-emulation-via-touch.
-	if !w.touches.Equal(js.Value{}) {
-		switch button {
-		case MouseButton1:
-			if w.touches.Length() == 1 || w.touches.Length() == 3 {
-				return Press
-			}
-		case MouseButton2:
-			if w.touches.Length() == 2 || w.touches.Length() == 3 {
-				return Press
-			}
-		}
-
-		return Release
 	}
 
 	return w.mouseButton[button]
