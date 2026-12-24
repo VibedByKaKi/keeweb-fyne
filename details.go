@@ -791,7 +791,7 @@ func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
 		})
 	}
 	opts := d.optionsButton("Password", func() string { return e.Password }, true, valueRow)
-	return container.New(fieldLayout{}, d.label("Password", func() string { return e.Password }), container.NewBorder(nil, nil, nil, container.NewVBox(container.NewHBox(opts, gen)), box))
+	return container.New(fieldLayout{}, d.label("Password", func() string { return e.Password }), container.NewBorder(nil, nil, nil, container.NewCenter(container.NewHBox(opts, gen)), box))
 }
 
 func (d *detailsView) expiresField(e *Entry) fyne.CanvasObject {
