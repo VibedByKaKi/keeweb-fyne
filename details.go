@@ -554,7 +554,8 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		commit()
 		d.a.win.Canvas().Unfocus()
 	})
-	bar := container.NewHBox(layout.NewSpacer(), cancel, apply)
+	// The buttons sit at the end of the field, on the same line as the text.
+	bar := container.NewHBox(cancel, apply)
 	bar.Hide()
 	// While a field is edited, the user names or the tags that fit what was typed are listed under it. A click takes one.
 	suggestBox := container.New(layout.NewCustomPaddedVBoxLayout(0))
@@ -583,7 +584,21 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		bar.Hide()
 		suggestBox.Hide()
 	}
-	editor.OnBlur = commit
+	editor.OnBlur = func() {
+		if !d.a.isMobile() {
+			commit()
+			return
+		}
+		// A press on a button takes the focus from the field first. The buttons have to be there when the finger lifts,
+		// or the tap goes nowhere, so the edit ends a moment later, unless the field has the focus again.
+		time.AfterFunc(700*time.Millisecond, func() {
+			fyne.Do(func() {
+				if !editor.Hidden && d.a.win.Canvas().Focused() != fyne.Focusable(editor) {
+					commit()
+				}
+			})
+		})
+	}
 	editor.OnSubmitted = func(string) {
 		if !multiline {
 			commit()
@@ -608,7 +623,7 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 			setDisplay(shown())
 		}
 	}
-	return container.NewThemeOverride(container.NewVBox(container.NewStack(row, editor), suggestBox, bar), compactTheme{}), start, row
+	return container.NewThemeOverride(container.NewVBox(container.NewBorder(nil, nil, nil, bar, container.NewStack(row, editor)), suggestBox), compactTheme{}), start, row
 }
 
 func (d *detailsView) textField(e *Entry, label, value string, multiline, password bool, set func(string), key string) fyne.CanvasObject {
@@ -745,7 +760,7 @@ func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
 		}
 		// Pressing the button takes the focus from the field before the press ends, so the button stays a moment to
 		// receive it. It also stays while the generator is open.
-		time.AfterFunc(600*time.Millisecond, func() {
+		time.AfterFunc(700*time.Millisecond, func() {
 			fyne.Do(func() {
 				if !genOpen {
 					gen.Hide()

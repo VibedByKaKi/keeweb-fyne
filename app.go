@@ -199,8 +199,10 @@ func (a *App) sizeChanged(size fyne.Size) {
 		return
 	}
 	first := a.lastSize == fyne.Size{}
+	widthChanged := a.lastSize.Width != size.Width
 	a.lastSize = size
-	if first {
+	// On a phone the keyboard changes the height only, and it comes and goes while a popup opens, so it keeps them.
+	if first || (a.isMobile() && !widthChanged) {
 		return
 	}
 	later(func() {
