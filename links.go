@@ -124,6 +124,31 @@ func (u *underline) layout(x, y, w float32, c color.Color, solid bool) {
 	}
 }
 
+// layoutLines draws the dotted line under each line of a text that wraps: widths are the widths of the lines, and step
+// is the distance from one line to the next.
+func (u *underline) layoutLines(x, y, step float32, widths []float32, c color.Color) {
+	u.solid.FillColor = color.Transparent
+	u.solid.Resize(fyne.NewSize(0, 0))
+	n := 0
+	for _, w := range widths {
+		n += int(w/2) + 1
+	}
+	for len(u.dots) < n {
+		u.dots = append(u.dots, canvas.NewRectangle(color.Transparent))
+	}
+	u.dots = u.dots[:n]
+	i := 0
+	for line, w := range widths {
+		for k := 0; k < int(w/2)+1; k++ {
+			d := u.dots[i].(*canvas.Rectangle)
+			d.FillColor = c
+			d.Move(fyne.NewPos(x+float32(k)*2, y+float32(line)*step))
+			d.Resize(fyne.NewSize(1, 1))
+			i++
+		}
+	}
+}
+
 func (u *underline) objects() []fyne.CanvasObject {
 	return append([]fyne.CanvasObject{u.solid}, u.dots...)
 }

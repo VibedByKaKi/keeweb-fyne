@@ -55,6 +55,7 @@ type openScreen struct {
 	pass    *blurEntry
 	enter   *iconButton
 	enterIn *iconButton
+	spin    []*widget.Activity
 	// capsWarn is the Caps Lock warning above the field, which is empty most of the time.
 	capsWarn *widget.Label
 	// errBorder is the red line around the password field after a wrong password.
@@ -186,8 +187,13 @@ func newOpenScreen(a *App) *openScreen {
 	// KeeWeb centers the field and puts the Enter button to the right of it, outside of its width. An empty box of
 	// the same width on the left keeps the field centered.
 	balance := container.New(deskOnly{a: a}, sized(50, 0, canvas.NewRectangle(color.Transparent)))
-	side := container.New(deskOnly{a: a}, s.enter)
-	inside := container.New(mobileOnly{a: a}, s.enterIn)
+	// While a file opens, a turning wheel takes the place of the arrow.
+	s.spin = []*widget.Activity{widget.NewActivity(), widget.NewActivity()}
+	for _, sp := range s.spin {
+		sp.Hide()
+	}
+	side := container.New(deskOnly{a: a}, container.NewStack(s.enter, container.NewCenter(sized(28, 28, s.spin[0]))))
+	inside := container.New(mobileOnly{a: a}, container.NewStack(s.enterIn, container.NewCenter(sized(28, 28, s.spin[1]))))
 	// The reveal button of the field is at its right end, so the Enter button stays to the left of it and does not
 	// take the taps that are meant for the reveal button.
 	revealRoom := container.New(mobileOnly{a: a}, sized(44, 0, canvas.NewRectangle(color.Transparent)))
@@ -301,8 +307,21 @@ func (s *openScreen) refreshLast() {
 }
 
 func (s *openScreen) setEnter(res fyne.Resource) {
+	busy := res == iconSpinner
+	if busy {
+		res = iconBlank
+	}
 	s.enter.SetIcon(res)
 	s.enterIn.SetIcon(res)
+	for _, sp := range s.spin {
+		if busy {
+			sp.Show()
+			sp.Start()
+		} else {
+			sp.Stop()
+			sp.Hide()
+		}
+	}
 }
 
 // placeDemo shows the Demo icon in the first row, or under More after the demo was opened once.

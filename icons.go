@@ -38,6 +38,7 @@ var (
 	iconSortDesc   = svgIcon("sort-desc", "M3 18h18v-2H3v2zm0-5h12v-2H3v2zm0-7v2h6V6H3z")
 	iconBackCircle = svgIcon("back-circle", "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm.5-13.5L8 12l4.5 5.5V14h4v-4h-4V6.5z")
 	iconCheck      = svgIcon("check", "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z")
+	iconBlank      = fyne.NewStaticResource("blank.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"/>`))
 	iconSpinner    = svgIcon("spinner", "M12 4V2C6.48 2 2 6.48 2 12h2c0-4.42 3.58-8 8-8z")
 	iconCalendar   = svgIcon("calendar", "M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10z")
 	iconTerminal   = svgIcon("terminal", "M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10zm-2-1h-6v-2h6v2zM7.5 17l-1.41-1.41L8.67 13l-2.59-2.59L7.5 9l4 4-4 4z")

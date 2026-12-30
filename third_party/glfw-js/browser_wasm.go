@@ -234,7 +234,11 @@ func CreateWindow(_, _ int, title string, monitor *Monitor, share *Window) (*Win
 			go w.mouseButtonCallback(w, MouseButton(button), Press, 0)
 		}
 
-		me.Call("preventDefault")
+		// A name that can be dragged away to another page needs the drag of the browser, which a default that is
+		// prevented would stop.
+		if t := me.Get("target"); !(t.Truthy() && t.Call("getAttribute", "data-kwdrag").Truthy()) {
+			me.Call("preventDefault")
+		}
 		return nil
 	}))
 	addDocumentEventListener.Invoke("mouseup", newJsFuncFrom(func(this js.Value, args []js.Value) any {
@@ -252,6 +256,19 @@ func CreateWindow(_, _ int, title string, monitor *Monitor, share *Window) (*Win
 		}
 
 		me.Call("preventDefault")
+		return nil
+	}))
+	// The browser keeps the mouse while it drags, and sends no release, so the press would stay in the app. The pointer is
+	// moved away first, so that the release is not a click on the name.
+	addDocumentEventListener.Invoke("dragend", newJsFuncFrom(func(this js.Value, args []js.Value) any {
+		w.mouseButton[0] = Release
+		w.cursorPos[0], w.cursorPos[1] = -100, -100
+		if w.cursorPosCallback != nil {
+			go w.cursorPosCallback(w, -100, -100)
+		}
+		if w.mouseButtonCallback != nil {
+			go w.mouseButtonCallback(w, MouseButtonLeft, Release, 0)
+		}
 		return nil
 	}))
 	addDocumentEventListener.Invoke("contextmenu", newJsFuncFrom(func(this js.Value, args []js.Value) any {

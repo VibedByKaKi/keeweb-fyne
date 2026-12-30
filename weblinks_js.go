@@ -18,8 +18,15 @@ type linkBox struct {
 	x, y, w, h float32
 }
 
-// collectLinks walks the visible objects of the window and returns the links in it.
-func collectLinks(o fyne.CanvasObject, out *[]linkBox) {
+// dragBox is the name of a field on the canvas, and what a drag of it carries.
+type dragBox struct {
+	text       func() string
+	x, y, w, h float32
+}
+
+// collectLinks walks the visible objects of the window and returns the links in it, and the names of fields that can be
+// dragged to a page of the browser, as KeeWeb lets you drag a field into a login form.
+func collectLinks(o fyne.CanvasObject, out *[]linkBox, drags *[]dragBox) {
 	if o == nil || !o.Visible() {
 		return
 	}
@@ -39,15 +46,20 @@ func collectLinks(o fyne.CanvasObject, out *[]linkBox) {
 				*out = append(*out, linkBox{u, pos.X, pos.Y, w, v.Size().Height})
 			}
 		}
-		collectLinks(v.content, out)
+		if v.DragText != nil && v.Size().Width > 0 {
+			*drags = append(*drags, dragBox{v.DragText, pos.X, pos.Y, v.Size().Width, v.Size().Height})
+		}
+		collectLinks(v.content, out, drags)
+	case *secondaryArea:
+		collectLinks(v.content, out, drags)
 	case *fyne.Container:
 		for _, c := range v.Objects {
-			collectLinks(c, out)
+			collectLinks(c, out, drags)
 		}
 	case *container.Scroll:
-		collectLinks(v.Content, out)
+		collectLinks(v.Content, out, drags)
 	case *container.ThemeOverride:
-		collectLinks(v.Content, out)
+		collectLinks(v.Content, out, drags)
 	}
 }
 
@@ -55,10 +67,17 @@ func collectLinks(o fyne.CanvasObject, out *[]linkBox) {
 // it shows the address on hover, offers its own menu on a right click and opens it with a middle click.
 func startLinkOverlay(a *App) {
 	doc := js.Global().Get("document")
-	var anchors []js.Value
+	var anchors, grips []js.Value
+	// grabbed is what the field that is dragged now gives, asked when the drag starts so that the page never holds it.
+	var grabbed []func() string
 	update := func() {
 		var boxes []linkBox
-		collectLinks(a.win.Content(), &boxes)
+		var drags []dragBox
+		collectLinks(a.win.Content(), &boxes, &drags)
+		grabbed = grabbed[:0]
+		for _, d := range drags {
+			grabbed = append(grabbed, d.text)
+		}
 		canvasEl := doc.Call("querySelector", "canvas")
 		var offX, offY float64
 		if canvasEl.Truthy() {
@@ -75,6 +94,39 @@ func startLinkOverlay(a *App) {
 			el.Set("rel", "noopener noreferrer")
 			doc.Get("body").Call("appendChild", el)
 			anchors = append(anchors, el)
+		}
+		for len(grips) < len(drags) {
+			i := len(grips)
+			el := doc.Call("createElement", "div")
+			st := el.Get("style")
+			st.Set("position", "fixed")
+			st.Set("zIndex", "9")
+			st.Set("cursor", "grab")
+			el.Set("draggable", true)
+			el.Call("setAttribute", "data-kwdrag", "1")
+			el.Call("addEventListener", "dragstart", js.FuncOf(func(_ js.Value, args []js.Value) any {
+				if i < len(grabbed) {
+					if t := grabbed[i](); t != "" {
+						args[0].Get("dataTransfer").Call("setData", "text/plain", t)
+					}
+				}
+				return nil
+			}))
+			doc.Get("body").Call("appendChild", el)
+			grips = append(grips, el)
+		}
+		for i, el := range grips {
+			st := el.Get("style")
+			if i >= len(drags) {
+				st.Set("display", "none")
+				continue
+			}
+			b := drags[i]
+			st.Set("display", "block")
+			st.Set("left", px(offX+float64(b.x)))
+			st.Set("top", px(offY+float64(b.y)))
+			st.Set("width", px(float64(b.w)))
+			st.Set("height", px(float64(b.h)))
 		}
 		for i, el := range anchors {
 			st := el.Get("style")

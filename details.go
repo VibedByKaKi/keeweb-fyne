@@ -46,6 +46,10 @@ type detailsView struct {
 	lastRefresh func()
 	// suggestNext gives the next value box a list of suggestions for what is typed in it.
 	suggestNext func(text string) []string
+	// inlineNext is a button that the next value box shows at its end while it is edited, and lastEditor is the input
+	// of the box that was made last.
+	inlineNext fyne.CanvasObject
+	lastEditor *blurEntry
 	// markdownNext makes the next value box render its text as Markdown.
 	markdownNext bool
 }
@@ -64,7 +68,19 @@ func newDetailsView(a *App) *detailsView {
 }
 
 // fieldLayout puts the label column and the value side by side, like the KeeWeb flex row.
-type fieldLayout struct{}
+// fieldLayout puts the name of a field at the left and its value at the right. An editable value has a row of its own
+// height, so with Aligned the name is centered on that row and its text is on the line of the first line of the value.
+type fieldLayout struct{ Aligned bool }
+
+// valueRowHeight is the height of the line of an editable value, which is the height of its input.
+func valueRowHeight() float32 {
+	if size := theme.TextSize(); rowHeightFor != size {
+		rowHeightFor, rowHeight = size, container.NewThemeOverride(newBlurEntry(), compactTheme{}).MinSize().Height
+	}
+	return rowHeight
+}
+
+var rowHeightFor, rowHeight float32
 
 func (fieldLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	lm, vm := objs[0].MinSize(), objs[1].MinSize()
@@ -75,8 +91,14 @@ func (fieldLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(fieldLabelW+vm.Width, h)
 }
 
-func (fieldLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
-	objs[0].Move(fyne.NewPos(0, 0))
+func (l fieldLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	var dy float32
+	if l.Aligned {
+		if d := (valueRowHeight() - objs[0].MinSize().Height) / 2; d > 0 {
+			dy = d
+		}
+	}
+	objs[0].Move(fyne.NewPos(0, dy))
 	objs[0].Resize(fyne.NewSize(fieldLabelW, objs[0].MinSize().Height))
 	objs[1].Move(fyne.NewPos(fieldLabelW, 0))
 	objs[1].Resize(fyne.NewSize(size.Width-fieldLabelW, size.Height))
@@ -415,6 +437,12 @@ func (d *detailsView) iconGrid(e *Entry) fyne.CanvasObject {
 //
 // A custom field passes rename, which a long press on a phone, or a right click, runs to edit the name.
 func (d *detailsView) label(text string, copyValue func() string, rename ...func()) fyne.CanvasObject {
+	return d.labelWhile(text, copyValue, nil, rename...)
+}
+
+// labelWhile is a label that, while the value of its field is edited, renames the field when it is clicked. Pressing the
+// label takes the focus from the value first, so editing counts as on for a moment after it ended.
+func (d *detailsView) labelWhile(text string, copyValue func() string, editing func() bool, rename ...func()) fyne.CanvasObject {
 	var content fyne.CanvasObject
 	// On a phone a long name goes on a second line, as in KeeWeb, instead of being cut.
 	if lines := wrapWords(text, fieldLabelW-10, theme.TextSize()); d.a.isMobile() && len(lines) > 1 {
@@ -431,6 +459,10 @@ func (d *detailsView) label(text string, copyValue func() string, rename ...func
 		content = l
 	}
 	r := newTapRow(content, func() {
+		if editing != nil && editing() && len(rename) > 0 {
+			rename[0]()
+			return
+		}
 		if copyValue == nil {
 			return
 		}
@@ -438,10 +470,40 @@ func (d *detailsView) label(text string, copyValue func() string, rename ...func
 	})
 	r.NoHover = true
 	r.Pad = fyne.NewSize(4, 0)
+	r.DragText = copyValue
 	if len(rename) > 0 {
 		r.OnSecond = func(fyne.Position) { rename[0]() }
 	}
 	return r
+}
+
+// wrapLineWidths gives the width of each line of a text that wraps at the spaces, and inside a word that does not fit.
+func wrapLineWidths(text string, width, size float32) []float32 {
+	if width <= 0 {
+		return nil
+	}
+	measure := func(s string) float32 { return fyne.MeasureText(s, size, fyne.TextStyle{}).Width }
+	var out []float32
+	cur := ""
+	flush := func() {
+		out = append(out, measure(cur))
+		cur = ""
+	}
+	for _, word := range strings.SplitAfter(text, " ") {
+		if cur != "" && measure(cur+word) > width {
+			flush()
+		}
+		for _, r := range word {
+			if cur != "" && measure(cur+string(r)) > width {
+				flush()
+			}
+			cur += string(r)
+		}
+	}
+	if cur != "" || len(out) == 0 {
+		flush()
+	}
+	return out
 }
 
 // wrapWords breaks a text into lines of at most width, at the spaces.
@@ -492,6 +554,20 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 	var editor *blurEntry
 	if password {
 		editor = newBlurPassword()
+		// The eye of Fyne is as small as its icon, and a fingertip often lands beside it and only moves the caret. This one
+		// is as high as the field and wide enough to hit.
+		eye := newIconButton(theme.VisibilityOffIcon(), nil)
+		eye.W, eye.H = 40, valueRowHeight()
+		eye.OnTap = func() {
+			editor.Password = !editor.Password
+			if editor.Password {
+				eye.SetIcon(theme.VisibilityOffIcon())
+			} else {
+				eye.SetIcon(theme.VisibilityIcon())
+			}
+			editor.Refresh()
+		}
+		editor.ActionItem = eye
 	} else {
 		editor = newBlurEntry()
 	}
@@ -554,9 +630,18 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		commit()
 		d.a.win.Canvas().Unfocus()
 	})
-	// The buttons sit at the end of the field, on the same line as the text.
-	bar := container.NewHBox(cancel, apply)
+	// The buttons sit at the end of the field, on the same line as the text, apart from the other buttons of the field.
+	cancel.W, cancel.H = 40, valueRowHeight()
+	apply.W, apply.H = 40, valueRowHeight()
+	bar := container.NewHBox(sized(16, 0, canvas.NewRectangle(color.Transparent)), cancel, apply)
 	bar.Hide()
+	tail := container.NewHBox()
+	if d.inlineNext != nil {
+		tail.Add(d.inlineNext)
+	}
+	tail.Add(bar)
+	d.inlineNext = nil
+	d.lastEditor = editor
 	// While a field is edited, the user names or the tags that fit what was typed are listed under it. A click takes one.
 	suggestBox := container.New(layout.NewCustomPaddedVBoxLayout(0))
 	suggestBox.Hide()
@@ -623,7 +708,7 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 			setDisplay(shown())
 		}
 	}
-	return container.NewThemeOverride(container.NewVBox(container.NewBorder(nil, nil, nil, bar, container.NewStack(row, editor)), suggestBox), compactTheme{}), start, row
+	return container.NewThemeOverride(container.NewVBox(container.NewBorder(nil, nil, nil, tail, container.NewStack(row, editor)), suggestBox), compactTheme{}), start, row
 }
 
 func (d *detailsView) textField(e *Entry, label, value string, multiline, password bool, set func(string), key string) fyne.CanvasObject {
@@ -663,9 +748,19 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 				}
 				return addScheme(e.URL), link.Pad.Width*2 + 6 + fyne.MeasureText(displayURL(e.URL), theme.TextSize(), fyne.TextStyle{}).Width
 			}
+			link.LinkLines = func(avail float32) []float32 { return wrapLineWidths(displayURL(e.URL), avail, theme.TextSize()) }
 			link.OnTapAt = func(pos fyne.Position) {
 				text := fyne.MeasureText(displayURL(e.URL), theme.TextSize(), fyne.TextStyle{}).Width
-				if e.URL != "" && linkable(e.URL) && pos.X <= link.Pad.Width+text {
+				onText := pos.X <= link.Pad.Width+text
+				if lines := wrapLineWidths(displayURL(e.URL), link.Size().Width-2*link.Pad.Width-6, theme.TextSize()); len(lines) > 1 {
+					// The text wraps: the tap has to be on one of its lines.
+					th := fyne.MeasureText("Hg", theme.TextSize(), fyne.TextStyle{}).Height
+					step := th + theme.Size(theme.SizeNameLineSpacing)
+					top := (link.Size().Height - (step*float32(len(lines)) - theme.Size(theme.SizeNameLineSpacing))) / 2
+					idx := int((pos.Y - top) / step)
+					onText = idx >= 0 && idx < len(lines) && pos.X <= link.Pad.Width+lines[idx]
+				}
+				if e.URL != "" && linkable(e.URL) && onText {
 					if u, err := url.Parse(addScheme(e.URL)); err == nil {
 						_ = d.a.fa.OpenURL(u)
 						return
@@ -675,7 +770,7 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 			}
 		}
 	}
-	field := container.New(fieldLayout{}, d.label(label, func() string { return currentValue(e, key, value) }), right)
+	field := container.New(fieldLayout{Aligned: true}, d.label(label, func() string { return currentValue(e, key, value) }), right)
 	return field
 }
 
@@ -741,8 +836,10 @@ func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
 	}
 	gen := newIconButton(iconBolt, nil)
 	gen.Pad = 2
+	gen.W, gen.H = 40, valueRowHeight()
 	gen.Hide()
 	genOpen := false
+	d.inlineNext = gen
 	box, _, valueRow := d.valueBox(e, e.Password, false, true, shown, func(v string) {
 		before := d.issueFor(e)
 		e.Password = v
@@ -768,6 +865,7 @@ func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
 			})
 		})
 	})
+	editor := d.lastEditor
 	gen.OnTap = func() {
 		genOpen = true
 		var watch func()
@@ -779,19 +877,24 @@ func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
 						return
 					}
 					genOpen = false
-					gen.Hide()
+					// The edit goes on after the generator closes, with the keyboard.
+					if editor.Hidden {
+						gen.Hide()
+					} else {
+						d.a.win.Canvas().Focus(editor)
+					}
 				})
 			})
 		}
 		watch()
-		d.a.generatorFor(gen, e.Password, func(p string) {
-			e.Password = p
-			d.touch(e)
-			d.show(e)
+		d.a.generatorFor(gen, editor.Text, func(p string) {
+			editor.SetText(p)
+			editor.CursorColumn = len([]rune(p))
+			editor.Refresh()
 		})
 	}
 	opts := d.optionsButton("Password", func() string { return e.Password }, true, valueRow)
-	return container.New(fieldLayout{}, d.label("Password", func() string { return e.Password }), container.NewBorder(nil, nil, nil, container.NewCenter(container.NewHBox(opts, gen)), box))
+	return container.New(fieldLayout{Aligned: true}, d.label("Password", func() string { return e.Password }), container.NewBorder(nil, nil, nil, container.NewCenter(opts), box))
 }
 
 func (d *detailsView) expiresField(e *Entry) fyne.CanvasObject {
@@ -849,7 +952,7 @@ func (d *detailsView) expiresField(e *Entry) fyne.CanvasObject {
 	} else {
 		cal.Show()
 	}
-	return container.New(fieldLayout{}, d.label("Expires", func() string { return shown() }), container.NewBorder(nil, nil, nil, cal, box))
+	return container.New(fieldLayout{Aligned: true}, d.label("Expires", func() string { return shown() }), container.NewBorder(nil, nil, nil, cal, box))
 }
 
 func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
@@ -863,6 +966,8 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 		}
 		return e.Custom[i].Value
 	}
+	var editNow bool
+	var editEnd time.Time
 	// Like in KeeWeb, a custom field takes several lines, and emptying it removes it.
 	box, start, valueRow := d.valueBox(e, f.Value, !f.Protected, f.Protected, shown, func(v string) {
 		if i >= len(e.Custom) || e.Custom[i].Key != f.Key {
@@ -874,7 +979,12 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 			return
 		}
 		e.Custom[i].Value = v
-	}, nil, nil)
+	}, nil, func(on bool) {
+		editNow = on
+		if !on {
+			editEnd = time.Now()
+		}
+	})
 	if d.pendingEdit == f.Key {
 		d.pendingEdit = ""
 		later(start)
@@ -917,7 +1027,7 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 		}
 	}
 	opts := d.optionsButton(f.Key, current, f.Protected, valueRow, custom)
-	return container.New(fieldLayout{}, d.label(f.Key, current, rename), container.NewBorder(nil, nil, nil, opts, box))
+	return container.New(fieldLayout{Aligned: true}, d.labelWhile(f.Key, current, func() bool { return editNow || time.Since(editEnd) < 500*time.Millisecond }, rename), container.NewBorder(nil, nil, nil, opts, box))
 }
 
 func (d *detailsView) addField(e *Entry) fyne.CanvasObject {
@@ -1166,7 +1276,7 @@ func (d *detailsView) otpField(e *Entry, key string) fyne.CanvasObject {
 		time.AfterFunc(80*time.Millisecond, func() { fyne.Do(run) })
 	}
 	run()
-	return container.New(fieldLayout{}, d.label("One-time code", func() string {
+	return container.New(fieldLayout{Aligned: true}, d.label("One-time code", func() string {
 		c, _ := totpCode(spec(), time.Now())
 		return c
 	}), container.NewBorder(nil, nil, nil, container.NewCenter(clock.Container), box))

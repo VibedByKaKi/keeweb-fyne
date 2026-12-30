@@ -13,7 +13,8 @@ on the hidden EditText. This script makes all of them reach the focused entry li
 - the cut, copy and paste key codes and the select all, cut, copy and paste actions of the hidden EditText act
   on the Fyne entry instead of on the hidden text
 
-It also makes the scale of the screen the real density of the device, so that sizes match those of a browser.
+It also makes the scale of the screen the real density of the device, so that sizes match those of a browser, and it
+gives a finger more room to shake and to rest before a touch is a drag or a long press.
 """
 import os, shutil, subprocess, sys
 
@@ -384,6 +385,12 @@ edit("device_android.go", """	if currentDPI >= 600 {
 	}
 	return 1
 }""")
+
+# 6. A finger is not still. A touch that moves 4 points counts as a drag, so a tap with a little shake did nothing, and a
+# touch that rests for 300 ms counts as a long press, which opened the Paste menu and closed the keyboard when the user
+# only wanted to place the caret. The limits are wider here.
+edit("driver.go", "tapMoveThreshold    = 4.0 ", "tapMoveThreshold    = 10.0")
+edit("driver.go", "tapSecondaryDelay   = 300 * time.Millisecond", "tapSecondaryDelay   = 550 * time.Millisecond")
 
 subprocess.check_call(["go", "mod", "edit", "-replace", "fyne.io/fyne/v2=./" + dest])
 print("patched", src, "->", dest)

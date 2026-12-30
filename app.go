@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/color"
 	"io"
 	"os"
 	"runtime"
@@ -15,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
@@ -65,6 +67,7 @@ type App struct {
 	body       *fyne.Container
 	toastCard  *fyne.Container
 	toastLabel *widget.Label
+	toastBg    *canvas.Rectangle
 	toastGen   int
 	bg         *canvas.Rectangle
 	shell      *fyne.Container
@@ -130,7 +133,12 @@ func (a *App) build() fyne.CanvasObject {
 	}()
 	a.toastLabel = widget.NewLabel("")
 	a.toastLabel.Wrapping = fyne.TextWrapWord
-	a.toastCard = container.NewStack(canvas.NewRectangle(theme.Color(theme.ColorNameMenuBackground)), a.toastLabel)
+	a.toastLabel.Alignment = fyne.TextAlignCenter
+	// A solid pill in the opposite colors of the window, so that both of its ends can be seen.
+	a.toastBg = canvas.NewRectangle(theme.Color(theme.ColorNameForeground))
+	a.toastBg.CornerRadius = 8
+	a.toastBg.StrokeWidth = 1
+	a.toastCard = container.NewStack(a.toastBg, container.New(layout.NewCustomPaddedLayout(2, 2, 10, 10), container.NewThemeOverride(a.toastLabel, invertedTheme{})))
 	a.toastCard.Hide()
 	a.shell = container.New(footerLayout{a: a}, a.body, a.foot.root)
 	return container.NewStack(a.bg, a.shell, container.New(toastLayout{a: a}, a.toastCard))
@@ -175,6 +183,11 @@ func (a *App) updateScreens() {
 // toast shows a short message above the footer. It is part of the window, not an overlay, because removing an
 // overlay of Fyne also removes everything shown over it, such as an error dialog.
 func (a *App) toast(msg string) {
+	fg := theme.Color(theme.ColorNameForeground)
+	r, g, b, _ := fg.RGBA()
+	a.toastBg.FillColor = color.NRGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 0xF2}
+	a.toastBg.StrokeColor = theme.Color(theme.ColorNameBackground)
+	a.toastBg.Refresh()
 	a.toastLabel.SetText(msg)
 	a.toastCard.Show()
 	a.toastCard.Refresh()
@@ -220,6 +233,21 @@ func (a *App) sizeChanged(size fyne.Size) {
 		}
 	})
 }
+
+// invertedTheme draws text in the color of the window, for the text on the toast.
+type invertedTheme struct{}
+
+func (invertedTheme) cur() fyne.Theme { return fyne.CurrentApp().Settings().Theme() }
+
+func (t invertedTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
+	if n == theme.ColorNameForeground {
+		return t.cur().Color(theme.ColorNameBackground, v)
+	}
+	return t.cur().Color(n, v)
+}
+func (t invertedTheme) Font(s fyne.TextStyle) fyne.Resource     { return t.cur().Font(s) }
+func (t invertedTheme) Icon(n fyne.ThemeIconName) fyne.Resource { return t.cur().Icon(n) }
+func (t invertedTheme) Size(n fyne.ThemeSizeName) float32       { return t.cur().Size(n) }
 
 // toastLayout puts the message in the middle, above the footer.
 type toastLayout struct{ a *App }

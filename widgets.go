@@ -45,7 +45,11 @@ type tapRow struct {
 	SelName   fyne.ThemeColorName
 	// Link, when set, gives the address and the width of a link that this row shows. The web build overlays it.
 	Link func() (string, float32)
-	line underline
+	// LinkLines gives the width of each line of a link that wraps, for a text that has room for avail.
+	LinkLines func(avail float32) []float32
+	// DragText, when set, is the text that a drag of this row carries to another page of the browser.
+	DragText func() string
+	line     underline
 }
 
 func newTapRow(content fyne.CanvasObject, onTap func()) *tapRow {
@@ -122,7 +126,14 @@ func (t *tapRowRenderer) Layout(s fyne.Size) {
 		}
 	}
 	th := fyne.MeasureText("Hg", theme.TextSize(), fyne.TextStyle{}).Height
-	t.r.line.layout(t.r.Pad.Width, (s.Height-h)/2+th+1, lineW, theme.Color(theme.ColorNameForeground), t.r.hovered)
+	c := theme.Color(theme.ColorNameForeground)
+	if t.r.LinkLines != nil && lineW > 0 {
+		if lines := t.r.LinkLines(s.Width - 2*t.r.Pad.Width - 6); len(lines) > 1 {
+			t.r.line.layoutLines(t.r.Pad.Width, (s.Height-h)/2+th+1, th+theme.Size(theme.SizeNameLineSpacing), lines, c)
+			return
+		}
+	}
+	t.r.line.layout(t.r.Pad.Width, (s.Height-h)/2+th+1, lineW, c, t.r.hovered)
 }
 
 func (t *tapRowRenderer) MinSize() fyne.Size {
