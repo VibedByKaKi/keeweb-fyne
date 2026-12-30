@@ -186,6 +186,8 @@ type iconButton struct {
 	icon    *widget.Icon
 	OnTap   func()
 	hovered bool
+	// KeepFocus makes a press on the button leave the focus where it is.
+	KeepFocus bool
 	// OnHover is called when the pointer enters or leaves the button.
 	OnHover func(bool)
 	// Tip is the text that shows under the button while the pointer is over it.
@@ -207,6 +209,10 @@ func newIconButton(res fyne.Resource, onTap func()) *iconButton {
 }
 
 func (b *iconButton) SetIcon(res fyne.Resource) { b.icon.SetResource(res) }
+
+// KeepsFocus tells the Android driver that a press on this button leaves the focus where it is, so that the keyboard of
+// an input stays up while the button works.
+func (b *iconButton) KeepsFocus() bool { return b.KeepFocus }
 
 func (b *iconButton) iconSize() float32 {
 	if b.IconPx > 0 {

@@ -403,8 +403,13 @@ edit("canvas.go", """	if layer != 1 { // 0 - overlay, 1 - window head / menu, 2 
 	}
 }""", """	if layer != 1 { // 0 - overlay, 1 - window head / menu, 2 - content
 		if wid, ok := co.(fyne.Focusable); !ok || wid != c.Focused() {
+			// A button that says so keeps the focus where it is, so a button on a field does not close the keyboard.
+			keep := false
+			if kf, ok := tapObj.(interface{ KeepsFocus() bool }); ok {
+				keep = kf.KeepsFocus()
+			}
 			captured := c.tapCaptured[tapID]
-			captured.unfocus = true
+			captured.unfocus = !keep
 			c.tapCaptured[tapID] = captured
 		}
 	}

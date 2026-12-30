@@ -1001,6 +1001,7 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 	lock := newIconButton(lockIcon(), nil)
 	lock.W, lock.H = 36, valueRowHeight()
 	lock.Pad = 2
+	lock.KeepFocus = true
 	lock.Tip = "Password field. Press to make it a plain text"
 	if !f.Protected {
 		lock.Tip = "Plain text field. Press to make it a password"
