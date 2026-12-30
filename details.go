@@ -572,6 +572,7 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		editor = newBlurEntry()
 	}
 	if multiline {
+		row.TopLine = valueRowHeight()
 		editor.MultiLine = true
 		editor.Wrapping = fyne.TextWrapWord
 		editor.SetMinRowsVisible(2)

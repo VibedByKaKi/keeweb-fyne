@@ -49,7 +49,9 @@ type tapRow struct {
 	LinkLines func(avail float32) []float32
 	// DragText, when set, is the text that a drag of this row carries to another page of the browser.
 	DragText func() string
-	line     underline
+	// TopLine, when set, puts the content at the top, with its first line where a single line is in a row this high.
+	TopLine float32
+	line    underline
 }
 
 func newTapRow(content fyne.CanvasObject, onTap func()) *tapRow {
@@ -116,7 +118,15 @@ func (t *tapRowRenderer) Layout(s fyne.Size) {
 	if h > s.Height-2*t.r.Pad.Height {
 		h = s.Height - 2*t.r.Pad.Height
 	}
-	t.r.content.Move(fyne.NewPos(t.r.Pad.Width, (s.Height-h)/2))
+	top := (s.Height - h) / 2
+	if t.r.TopLine > 0 {
+		// A text of several lines starts where a single line is centered, so the name of the field is level with it.
+		top = (t.r.TopLine - (fyne.MeasureText("Hg", theme.TextSize(), fyne.TextStyle{}).Height + 2*3)) / 2
+		if top < 0 {
+			top = 0
+		}
+	}
+	t.r.content.Move(fyne.NewPos(t.r.Pad.Width, top))
 	t.r.content.Resize(fyne.NewSize(s.Width-2*t.r.Pad.Width, h))
 	// A link has the dotted underline of the a of KeeWeb.
 	var lineW float32
@@ -129,11 +139,11 @@ func (t *tapRowRenderer) Layout(s fyne.Size) {
 	c := theme.Color(theme.ColorNameForeground)
 	if t.r.LinkLines != nil && lineW > 0 {
 		if lines := t.r.LinkLines(s.Width - 2*t.r.Pad.Width - 6); len(lines) > 1 {
-			t.r.line.layoutLines(t.r.Pad.Width, (s.Height-h)/2+th+1, th+theme.Size(theme.SizeNameLineSpacing), lines, c)
+			t.r.line.layoutLines(t.r.Pad.Width, top+th+1, th+theme.Size(theme.SizeNameLineSpacing), lines, c)
 			return
 		}
 	}
-	t.r.line.layout(t.r.Pad.Width, (s.Height-h)/2+th+1, lineW, c, t.r.hovered)
+	t.r.line.layout(t.r.Pad.Width, top+th+1, lineW, c, t.r.hovered)
 }
 
 func (t *tapRowRenderer) MinSize() fyne.Size {
