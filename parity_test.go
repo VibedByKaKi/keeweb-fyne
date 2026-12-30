@@ -588,3 +588,21 @@ func TestClickingTheNameWhileEditingRenames(t *testing.T) {
 		t.Fatalf("not editing: renamed %d, clipboard %q", renamed, a.fa.Clipboard().Content())
 	}
 }
+
+// While a file opens, a turning wheel shows in place of the arrow.
+func TestOpenScreenShowsAWheelWhileOpening(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	s := a.openScreen
+	s.setEnter(iconSpinner)
+	for _, sp := range s.spin {
+		if !sp.Visible() {
+			t.Fatal("no wheel while a file opens")
+		}
+	}
+	s.setEnter(iconEnter)
+	for _, sp := range s.spin {
+		if sp.Visible() {
+			t.Fatal("the wheel stays after the file is open")
+		}
+	}
+}
