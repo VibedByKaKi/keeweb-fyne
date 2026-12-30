@@ -74,13 +74,13 @@ type fieldLayout struct{ Aligned bool }
 
 // valueRowHeight is the height of the line of an editable value, which is the height of its input.
 func valueRowHeight() float32 {
-	if size := theme.TextSize(); rowHeightFor != size {
-		rowHeightFor, rowHeight = size, container.NewThemeOverride(newBlurEntry(), compactTheme{}).MinSize().Height
+	if size := theme.TextSize(); valueRowFor != size {
+		valueRowFor, valueRowH = size, container.NewThemeOverride(newBlurEntry(), compactTheme{}).MinSize().Height
 	}
-	return rowHeight
+	return valueRowH
 }
 
-var rowHeightFor, rowHeight float32
+var valueRowFor, valueRowH float32
 
 func (fieldLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	lm, vm := objs[0].MinSize(), objs[1].MinSize()
