@@ -68,6 +68,7 @@ type App struct {
 	toastCard  *fyne.Container
 	toastLabel *widget.Label
 	toastBg    *canvas.Rectangle
+	toastHost  *fyne.Container
 	toastGen   int
 	bg         *canvas.Rectangle
 	shell      *fyne.Container
@@ -141,7 +142,8 @@ func (a *App) build() fyne.CanvasObject {
 	a.toastCard = container.NewStack(a.toastBg, container.New(layout.NewCustomPaddedLayout(2, 2, 10, 10), container.NewThemeOverride(a.toastLabel, invertedTheme{})))
 	a.toastCard.Hide()
 	a.shell = container.New(footerLayout{a: a}, a.body, a.foot.root)
-	return container.NewStack(a.bg, a.shell, container.New(toastLayout{a: a}, a.toastCard))
+	a.toastHost = container.New(toastLayout{a: a}, a.toastCard)
+	return container.NewStack(a.bg, a.shell, a.toastHost)
 }
 
 // refreshAll redraws every view from the current state.
@@ -188,9 +190,17 @@ func (a *App) toast(msg string) {
 	a.toastBg.FillColor = color.NRGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 0xF2}
 	a.toastBg.StrokeColor = theme.Color(theme.ColorNameBackground)
 	a.toastBg.Refresh()
+	// A label that wraps reports only the width of its longest word, so a short message is not wrapped, and the pill is as
+	// wide as the text. A message wider than the window wraps.
+	a.toastLabel.Wrapping = fyne.TextWrapOff
+	if fyne.MeasureText(msg, theme.TextSize(), fyne.TextStyle{}).Width+48 > a.win.Canvas().Size().Width-24 {
+		a.toastLabel.Wrapping = fyne.TextWrapWord
+	}
 	a.toastLabel.SetText(msg)
 	a.toastCard.Show()
 	a.toastCard.Refresh()
+	// The pill takes its place by the size of the text, so the layout that places it runs again.
+	a.toastHost.Refresh()
 	a.toastGen++
 	gen := a.toastGen
 	time.AfterFunc(1500*time.Millisecond, func() {
