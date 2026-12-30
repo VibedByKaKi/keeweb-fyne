@@ -50,6 +50,8 @@ type detailsView struct {
 	// of the box that was made last.
 	inlineNext fyne.CanvasObject
 	lastEditor *blurEntry
+	// holdNext tells the next value box to keep its edit going while it returns true.
+	holdNext func() bool
 	// markdownNext makes the next value box render its text as Markdown.
 	markdownNext bool
 }
@@ -557,7 +559,7 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		// The eye of Fyne is as small as its icon, and a fingertip often lands beside it and only moves the caret. This one
 		// is as high as the field and wide enough to hit.
 		eye := newIconButton(theme.VisibilityOffIcon(), nil)
-		eye.W, eye.H = 40, valueRowHeight()
+		eye.W, eye.H = 36, valueRowHeight()
 		eye.OnTap = func() {
 			editor.Password = !editor.Password
 			if editor.Password {
@@ -632,10 +634,12 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		d.a.win.Canvas().Unfocus()
 	})
 	// The buttons sit at the end of the field, on the same line as the text, apart from the other buttons of the field.
-	cancel.W, cancel.H = 40, valueRowHeight()
-	apply.W, apply.H = 40, valueRowHeight()
-	bar := container.NewHBox(sized(16, 0, canvas.NewRectangle(color.Transparent)), cancel, apply)
+	cancel.W, cancel.H = 36, valueRowHeight()
+	apply.W, apply.H = 36, valueRowHeight()
+	bar := container.NewHBox(sized(6, 0, canvas.NewRectangle(color.Transparent)), cancel, apply)
 	bar.Hide()
+	hold := d.holdNext
+	d.holdNext = nil
 	tail := container.NewHBox()
 	if d.inlineNext != nil {
 		tail.Add(d.inlineNext)
@@ -679,7 +683,7 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 		// or the tap goes nowhere, so the edit ends a moment later, unless the field has the focus again.
 		time.AfterFunc(700*time.Millisecond, func() {
 			fyne.Do(func() {
-				if !editor.Hidden && d.a.win.Canvas().Focused() != fyne.Focusable(editor) {
+				if !editor.Hidden && d.a.win.Canvas().Focused() != fyne.Focusable(editor) && (hold == nil || !hold()) {
 					commit()
 				}
 			})
@@ -837,10 +841,11 @@ func (d *detailsView) passwordField(e *Entry) fyne.CanvasObject {
 	}
 	gen := newIconButton(iconBolt, nil)
 	gen.Pad = 2
-	gen.W, gen.H = 40, valueRowHeight()
+	gen.W, gen.H = 36, valueRowHeight()
 	gen.Hide()
 	genOpen := false
 	d.inlineNext = gen
+	d.holdNext = func() bool { return genOpen }
 	box, _, valueRow := d.valueBox(e, e.Password, false, true, shown, func(v string) {
 		before := d.issueFor(e)
 		e.Password = v

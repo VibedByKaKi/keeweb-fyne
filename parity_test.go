@@ -571,3 +571,20 @@ func TestBackToListAfterResizingToAPhone(t *testing.T) {
 		t.Fatal("no back to list after the resize")
 	}
 }
+
+// While the value of a custom field is edited, a click on its name renames the field instead of copying the value.
+func TestClickingTheNameWhileEditingRenames(t *testing.T) {
+	a := newTestApp(t, 1280, 800)
+	renamed, editing := 0, true
+	lab := a.det.labelWhile("Field", func() string { return "value" }, func() bool { return editing }, func() { renamed++ }).(*tapRow)
+	lab.Tapped(&fyne.PointEvent{})
+	if renamed != 1 {
+		t.Fatalf("renamed %d times while editing", renamed)
+	}
+	editing = false
+	a.fa.Clipboard().SetContent("")
+	lab.Tapped(&fyne.PointEvent{})
+	if renamed != 1 || a.fa.Clipboard().Content() != "value" {
+		t.Fatalf("not editing: renamed %d, clipboard %q", renamed, a.fa.Clipboard().Content())
+	}
+}
