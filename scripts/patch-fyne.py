@@ -392,5 +392,24 @@ edit("device_android.go", """	if currentDPI >= 600 {
 edit("driver.go", "tapMoveThreshold    = 4.0 ", "tapMoveThreshold    = 10.0")
 edit("driver.go", "tapSecondaryDelay   = 300 * time.Millisecond", "tapSecondaryDelay   = 550 * time.Millisecond")
 
+# 7. Touching anything that cannot take the focus took it from the input at once, which closed the keyboard, so scrolling
+# a page while a field was edited closed the keyboard. The focus is taken when the finger lifts, and only for a touch that
+# did not move.
+edit("canvas.go", "\tmoved    bool\n}", "\tmoved    bool\n\tunfocus  bool\n}")
+edit("canvas.go", """	if layer != 1 { // 0 - overlay, 1 - window head / menu, 2 - content
+		if wid, ok := co.(fyne.Focusable); !ok || wid != c.Focused() {
+			c.Unfocus()
+		}
+	}
+}""", """	if layer != 1 { // 0 - overlay, 1 - window head / menu, 2 - content
+		if wid, ok := co.(fyne.Focusable); !ok || wid != c.Focused() {
+			captured := c.tapCaptured[tapID]
+			captured.unfocus = true
+			c.tapCaptured[tapID] = captured
+		}
+	}
+}""")
+edit("canvas.go", "\t// Stationary taps stay on the widget pressed, even if relayout moved", "\tif captured.unfocus && !captured.moved {\n\t\tc.Unfocus()\n\t}\n\n\t// Stationary taps stay on the widget pressed, even if relayout moved")
+
 subprocess.check_call(["go", "mod", "edit", "-replace", "fyne.io/fyne/v2=./" + dest])
 print("patched", src, "->", dest)
