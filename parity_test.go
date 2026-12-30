@@ -626,3 +626,10 @@ func TestWrappedLinkLines(t *testing.T) {
 		}
 	}
 }
+
+// A password is shown in a font in which every character has the same width.
+func TestPasswordsAreMonospace(t *testing.T) {
+	if !newBlurPassword().TextStyle.Monospace {
+		t.Fatal("the input of a password is not monospace")
+	}
+}

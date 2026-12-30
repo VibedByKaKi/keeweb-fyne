@@ -550,6 +550,9 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 	var setDisplay func(string)
 	lb := widget.NewLabel(shown())
 	lb.Wrapping = fyne.TextWrapWord
+	if password {
+		lb.TextStyle = fyne.TextStyle{Monospace: true}
+	}
 	displayObj, setDisplay = lb, lb.SetText
 	// A link breaks into lines of its own, so that the dotted line under each one is where the text is.
 	if d.wrapNext {
@@ -988,6 +991,22 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 	}
 	var editNow bool
 	var editEnd time.Time
+	// While the value is edited, a lock at the end of it says whether the field is a password or a plain text.
+	lockIcon := func() fyne.Resource {
+		if f.Protected {
+			return iconLock
+		}
+		return iconUnlock
+	}
+	lock := newIconButton(lockIcon(), nil)
+	lock.W, lock.H = 36, valueRowHeight()
+	lock.Pad = 2
+	lock.Tip = "Password field. Press to make it a plain text"
+	if !f.Protected {
+		lock.Tip = "Plain text field. Press to make it a password"
+	}
+	lock.Hide()
+	d.inlineNext = lock
 	// Like in KeeWeb, a custom field takes several lines, and emptying it removes it.
 	box, start, valueRow := d.valueBox(e, f.Value, !f.Protected, f.Protected, shown, func(v string) {
 		if i >= len(e.Custom) || e.Custom[i].Key != f.Key {
@@ -1001,10 +1020,28 @@ func (d *detailsView) customField(e *Entry, i int) fyne.CanvasObject {
 		e.Custom[i].Value = v
 	}, nil, func(on bool) {
 		editNow = on
-		if !on {
-			editEnd = time.Now()
+		if on {
+			lock.Show()
+			return
 		}
+		editEnd = time.Now()
+		// A press on the lock takes the focus from the value first, so the lock stays a moment.
+		time.AfterFunc(700*time.Millisecond, func() { fyne.Do(lock.Hide) })
 	})
+	editor := d.lastEditor
+	lock.OnTap = func() {
+		if i >= len(e.Custom) || e.Custom[i].Key != f.Key {
+			return
+		}
+		// What was typed is kept, the field changes its kind, and the edit goes on in the new kind of input.
+		if editor.Text != "" {
+			e.Custom[i].Value = editor.Text
+		}
+		e.Custom[i].Protected = !e.Custom[i].Protected
+		d.pendingEdit = f.Key
+		d.touch(e)
+		d.show(e)
+	}
 	if d.pendingEdit == f.Key {
 		d.pendingEdit = ""
 		later(start)

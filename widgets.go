@@ -298,6 +298,8 @@ func newBlurEntry() *blurEntry {
 func newBlurPassword() *blurEntry {
 	e := &blurEntry{}
 	e.Password = true
+	// Every character of a password is as wide as the next, so that the eye can count them.
+	e.TextStyle = fyne.TextStyle{Monospace: true}
 	e.ExtendBaseWidget(e)
 	return e
 }
