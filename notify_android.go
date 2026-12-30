@@ -10,10 +10,12 @@ void notesShowC(uintptr_t env, uintptr_t ctx, const char *title, const char *use
 void notesClearC(uintptr_t env, uintptr_t ctx);
 void notesToastC(uintptr_t env, uintptr_t ctx, const char *text);
 int clipSetC(uintptr_t env, uintptr_t ctx, const char *text);
+void caretAttachC(uintptr_t env, uintptr_t ctx);
 */
 import "C"
 
 import (
+	"time"
 	"unsafe"
 
 	"fyne.io/fyne/v2"
@@ -85,4 +87,34 @@ func goNoteAct(what *C.char) {
 		return
 	}
 	fyne.Do(func() { a.notificationCopy(w) })
+}
+
+// attachCaret lets the keyboard of the screen move the caret of the entry that has the focus.
+func attachCaret() {
+	native(func(env, ctx C.uintptr_t) { C.caretAttachC(env, ctx) })
+}
+
+//export goCaretMoved
+func goCaretMoved(delta C.int) {
+	noteApp.Lock()
+	a := noteApp.a
+	noteApp.Unlock()
+	if a == nil {
+		return
+	}
+	name := fyne.KeyLeft
+	if delta > 0 {
+		name = fyne.KeyRight
+	}
+	fyne.Do(func() {
+		if f := a.win.Canvas().Focused(); f != nil {
+			f.TypedKey(&fyne.KeyEvent{Name: name})
+		}
+	})
+}
+
+func init() {
+	// The input of the keyboard is made when the activity starts, so this waits for it. Once is enough.
+	time.AfterFunc(1500*time.Millisecond, attachCaret)
+	time.AfterFunc(5*time.Second, attachCaret)
 }

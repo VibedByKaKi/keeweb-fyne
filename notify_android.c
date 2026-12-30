@@ -131,3 +131,36 @@ int clipSetC(uintptr_t jenv, uintptr_t jctx, const char *text) {
 	}
 	return ok ? 1 : 0;
 }
+
+static jclass caretClass;
+
+static void jniMoved(JNIEnv *env, jclass cls, jint delta) {
+	goCaretMoved((int)delta);
+}
+
+// caretAttachC lets the keyboard of the screen move the caret: dev.kaki.keeweb.Caret listens to the hidden input of Fyne.
+void caretAttachC(uintptr_t jenv, uintptr_t jctx) {
+	JNIEnv *env = (JNIEnv *)jenv;
+	jobject activity = (jobject)jctx;
+	if (caretClass == NULL) {
+		jclass c = loadByName(env, activity, "dev.kaki.keeweb.Caret");
+		if (c == NULL) {
+			return;
+		}
+		JNINativeMethod m = {"moved", "(I)V", (void *)jniMoved};
+		if ((*env)->RegisterNatives(env, c, &m, 1) != 0) {
+			(*env)->ExceptionClear(env);
+			return;
+		}
+		caretClass = c;
+	}
+	jmethodID m = (*env)->GetStaticMethodID(env, caretClass, "attach", "(Landroid/app/Activity;)V");
+	if (m == NULL) {
+		(*env)->ExceptionClear(env);
+		return;
+	}
+	(*env)->CallStaticVoidMethod(env, caretClass, m, activity);
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+	}
+}

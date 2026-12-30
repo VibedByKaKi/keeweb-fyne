@@ -52,6 +52,8 @@ type detailsView struct {
 	lastEditor *blurEntry
 	// holdNext tells the next value box to keep its edit going while it returns true.
 	holdNext func() bool
+	// wrapNext makes the next value box break its text into lines itself.
+	wrapNext bool
 	// markdownNext makes the next value box render its text as Markdown.
 	markdownNext bool
 }
@@ -479,31 +481,38 @@ func (d *detailsView) labelWhile(text string, copyValue func() string, editing f
 	return r
 }
 
-// wrapLineWidths gives the width of each line of a text that wraps at the spaces, and inside a word that does not fit.
-func wrapLineWidths(text string, width, size float32) []float32 {
+// wrapLines breaks a text into lines of at most width, at the spaces and inside a word that does not fit.
+func wrapLines(text string, width, size float32) []string {
 	if width <= 0 {
-		return nil
+		return []string{text}
 	}
 	measure := func(s string) float32 { return fyne.MeasureText(s, size, fyne.TextStyle{}).Width }
-	var out []float32
+	var out []string
 	cur := ""
-	flush := func() {
-		out = append(out, measure(cur))
-		cur = ""
-	}
 	for _, word := range strings.SplitAfter(text, " ") {
 		if cur != "" && measure(cur+word) > width {
-			flush()
+			out = append(out, cur)
+			cur = ""
 		}
 		for _, r := range word {
 			if cur != "" && measure(cur+string(r)) > width {
-				flush()
+				out = append(out, cur)
+				cur = ""
 			}
 			cur += string(r)
 		}
 	}
 	if cur != "" || len(out) == 0 {
-		flush()
+		out = append(out, cur)
+	}
+	return out
+}
+
+// wrapLineWidths gives the width of each line that wrapLines makes.
+func wrapLineWidths(text string, width, size float32) []float32 {
+	var out []float32
+	for _, l := range wrapLines(text, width, size) {
+		out = append(out, fyne.MeasureText(l, size, fyne.TextStyle{}).Width)
 	}
 	return out
 }
@@ -542,6 +551,12 @@ func (d *detailsView) valueBox(e *Entry, text string, multiline, password bool, 
 	lb := widget.NewLabel(shown())
 	lb.Wrapping = fyne.TextWrapWord
 	displayObj, setDisplay = lb, lb.SetText
+	// A link breaks into lines of its own, so that the dotted line under each one is where the text is.
+	if d.wrapNext {
+		d.wrapNext = false
+		wl := newURLLabel(shown())
+		displayObj, setDisplay = wl, wl.SetText
+	}
 	// Notes show as Markdown when the setting is on, like in KeeWeb.
 	if d.markdownNext {
 		d.markdownNext = false
@@ -725,6 +740,7 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 		return v
 	}
 	d.markdownNext = key == "Notes"
+	d.wrapNext = key == "URL"
 	switch key {
 	case "UserName":
 		d.suggestNext = func(t string) []string { return d.a.userSuggestions(t) }
@@ -760,9 +776,7 @@ func (d *detailsView) textField(e *Entry, label, value string, multiline, passwo
 				if lines := wrapLineWidths(displayURL(e.URL), link.Size().Width-2*link.Pad.Width-6, theme.TextSize()); len(lines) > 1 {
 					// The text wraps: the tap has to be on one of its lines.
 					th := fyne.MeasureText("Hg", theme.TextSize(), fyne.TextStyle{}).Height
-					step := th + theme.Size(theme.SizeNameLineSpacing)
-					top := (link.Size().Height - (step*float32(len(lines)) - theme.Size(theme.SizeNameLineSpacing))) / 2
-					idx := int((pos.Y - top) / step)
+					idx := int((pos.Y - 3) / th)
 					onText = idx >= 0 && idx < len(lines) && pos.X <= link.Pad.Width+lines[idx]
 				}
 				if e.URL != "" && linkable(e.URL) && onText {

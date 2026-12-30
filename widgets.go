@@ -2,6 +2,7 @@ package main
 
 import (
 	"image/color"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -139,7 +140,7 @@ func (t *tapRowRenderer) Layout(s fyne.Size) {
 	c := theme.Color(theme.ColorNameForeground)
 	if t.r.LinkLines != nil && lineW > 0 {
 		if lines := t.r.LinkLines(s.Width - 2*t.r.Pad.Width - 6); len(lines) > 1 {
-			t.r.line.layoutLines(t.r.Pad.Width, top+th+1, th+theme.Size(theme.SizeNameLineSpacing), lines, c)
+			t.r.line.layoutLines(t.r.Pad.Width, top+th+1, th, lines, c)
 			return
 		}
 	}
@@ -653,3 +654,56 @@ func (a *App) blurOnEnter(entries ...*blurEntry) {
 		e.OnSubmitted = func(string) { a.win.Canvas().Unfocus() }
 	}
 }
+
+// urlLabel is a text that breaks into lines at its width, the way wrapLines does, so that the lines are known to
+// whoever draws something under them. Fyne has no way to ask where its own label breaks a line.
+type urlLabel struct {
+	widget.BaseWidget
+	text  string
+	label *widget.Label
+}
+
+func newURLLabel(text string) *urlLabel {
+	w := &urlLabel{text: text, label: widget.NewLabel("")}
+	w.label.Wrapping = fyne.TextWrapOff
+	w.ExtendBaseWidget(w)
+	w.rewrap(300)
+	return w
+}
+
+func (w *urlLabel) SetText(t string) {
+	w.text = t
+	w.rewrap(w.Size().Width)
+	w.Refresh()
+}
+
+// rewrap breaks the text for a width, the same way the underline of a link finds its lines: the room is the width less
+// the padding of the label at each side.
+func (w *urlLabel) rewrap(width float32) {
+	if width <= 0 {
+		width = 300
+	}
+	w.label.SetText(strings.Join(wrapLines(w.text, width-6, theme.TextSize()), "\n"))
+}
+
+func (w *urlLabel) CreateRenderer() fyne.WidgetRenderer { return &urlLabelRenderer{w: w} }
+
+type urlLabelRenderer struct{ w *urlLabel }
+
+func (r *urlLabelRenderer) Layout(size fyne.Size) {
+	r.w.rewrap(size.Width)
+	r.w.label.Move(fyne.NewPos(0, 0))
+	r.w.label.Resize(size)
+}
+
+func (r *urlLabelRenderer) MinSize() fyne.Size {
+	return fyne.NewSize(50, r.w.label.MinSize().Height)
+}
+
+func (r *urlLabelRenderer) Refresh() {
+	r.Layout(r.w.Size())
+	r.w.label.Refresh()
+}
+
+func (r *urlLabelRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.w.label} }
+func (r *urlLabelRenderer) Destroy()                     {}

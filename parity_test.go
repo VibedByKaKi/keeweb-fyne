@@ -8,6 +8,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -603,6 +604,25 @@ func TestOpenScreenShowsAWheelWhileOpening(t *testing.T) {
 	for _, sp := range s.spin {
 		if sp.Visible() {
 			t.Fatal("the wheel stays after the file is open")
+		}
+	}
+}
+
+// A link that wraps has a line under each of its lines, and none under the space below them.
+func TestWrappedLinkLines(t *testing.T) {
+	a := newTestApp(t, 400, 800)
+	a.openScreen.openDemo()
+	e := a.vaults[0].AllEntries()[0]
+	e.URL = "https://www.almerys.com/auth/realms/ALS/protocol/openid-connect/auth?client_id=ALS_MOBILIJEUNE_FRONT&redirect_uri=https%3A%2F%2Fmobilijeune.actionlogement.fr"
+	a.selectEntry(e)
+	text := displayURL(e.URL)
+	lines := wrapLines(text, 200, theme.TextSize())
+	if len(lines) < 3 || strings.Join(lines, "") != text {
+		t.Fatalf("lines %q", lines)
+	}
+	for _, w := range wrapLineWidths(text, 200, theme.TextSize()) {
+		if w > 200 {
+			t.Fatalf("a line is %v wide", w)
 		}
 	}
 }
